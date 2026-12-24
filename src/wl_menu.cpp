@@ -4114,7 +4114,7 @@ CP_PadOptions (int)
                 DrawPadOptions (selected);
                 SD_PlaySound (MOVEGUN1SND);
                 if (selected == PAD_RUMBLE)
-                    IN_Rumble (60, 60, 200);
+                    IN_Rumble (65, 75, 250);
             }
             if (confirm)
                 WaitKeyUp ();
@@ -4930,15 +4930,10 @@ Confirm (const char *string)
     int whichsnd[2] = { ESCPRESSEDSND, SHOOTSND };
     ControlInfo ci;
 
-    if (IN_PadActive())
-    {
-        char prompt[160];
+    char prompt[160];
 
-        PadPrompt (string, prompt, sizeof(prompt));
-        DrawMessage (prompt, true);
-    }
-    else
-        DrawMessage (string, true);
+    PadPrompt (string, prompt, sizeof(prompt), IN_PadActive());
+    DrawMessage (prompt, true);
     IN_ClearKeysDown ();
     WaitKeyUp ();
 
@@ -4969,7 +4964,7 @@ Confirm (const char *string)
 // PRINT A MESSAGE IN A WINDOW
 //
 ////////////////////////////////////////////////////////////////////
-// A question has no room for a cursor, and the buttons of the pad are in the middle of the last line.
+// A question has no room for a cursor, and the answers are in the middle of the last line.
 static void
 DrawMessage (const char *string, boolean question)
 {
@@ -5014,7 +5009,7 @@ DrawMessage (const char *string, boolean question)
     SETFONTCOLOR (0, TEXTCOLOR);
 
     const char *const last = strrchr (string, '\n');
-    if (question && last != NULL && IsPadGlyph (last[1]))
+    if (question && last != NULL && (IsPadGlyph (last[1]) || last[1] == '['))
     {
         const std::string text (string, last + 1 - string);
 

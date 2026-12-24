@@ -443,7 +443,7 @@ void TakeDamage (int points,objtype *attacker)
 
     if (godmode != 2)
         StartDamageFlash (points);
-    IN_Rumble (40 + points, 20 + points, 150 + 4 * points);
+    IN_Rumble (80 + points, 80 + points, 200 + 4 * points);
 
     DrawHealth ();
     DrawFace ();
@@ -1266,15 +1266,15 @@ void    GunAttack (objtype *ob)
     {
         case wp_pistol:
             SD_PlaySound (ATKPISTOLSND);
-            IN_Rumble (15, 35, 90);
+            IN_Rumble (45, 65, 130);
             break;
         case wp_machinegun:
             SD_PlaySound (ATKMACHINEGUNSND);
-            IN_Rumble (25, 40, 80);
+            IN_Rumble (65, 75, 130);
             break;
         case wp_chaingun:
             SD_PlaySound (ATKGATLINGSND);
-            IN_Rumble (35, 50, 80);
+            IN_Rumble (75, 85, 130);
             break;
         default:
             break;

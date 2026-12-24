@@ -436,7 +436,18 @@ void IN_Rumble(int low, int high, int milliseconds)
 
     if(low > 100) low = 100;
     if(high > 100) high = 100;
-    SDL_RumbleGamepad(Gamepad, (Uint16)(low * port_rumble * 6), (Uint16)(high * port_rumble * 6), milliseconds);
+
+    // A shot must not cut off the stronger vibration of a hit.
+    static Uint64 strongend;
+    static int strength;
+    const Uint64 now = SDL_GetTicks();
+    if(now < strongend && low + high < strength)
+        return;
+    strongend = now + milliseconds;
+    strength = low + high;
+
+    SDL_RumbleGamepad(Gamepad, (Uint16)(low * port_rumble * 65535 / 10000), (Uint16)(high * port_rumble * 65535 / 10000),
+                      milliseconds);
 }
 
 ///////////////////////////////////////////////////////////////////////////

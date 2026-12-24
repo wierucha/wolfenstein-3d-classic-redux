@@ -26,6 +26,6 @@ int PadGlyphIndex (const SDL_Color &color);             // nearest color of the 
 bool PadMiniPixel (byte ch, int x, int y, SDL_Color *color);
 
 void PadGlyphDraw (byte ch, bool big, int x, int y);    // in 320x200 coordinates
-void PadPrompt (const char *in, char *out, size_t size); // replaces the keys Y and N of a question
+void PadPrompt (const char *in, char *out, size_t size, bool pad); // replaces the keys Y and N of a question
 
 #endif

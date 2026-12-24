@@ -234,8 +234,9 @@ static bool isword (char c)
     return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '\'';
 }
 
-// "Press Y to quit" names a keyboard key. On the pad A confirms, and its Y button does something else.
-void PadPrompt (const char *in, char *out, size_t size)
+// Adds the answers to a question that does not name them. "Press Y to quit" names a keyboard key, on the pad
+// A confirms and its Y button does something else.
+void PadPrompt (const char *in, char *out, size_t size, bool pad)
 {
     char *const start = out, *const end = out + size - 1;
     bool found = false;
@@ -246,9 +247,9 @@ void PadPrompt (const char *in, char *out, size_t size)
 
         if (single && (*s == 'Y' || *s == 'N'))
         {
-            *out++ = *s == 'Y' ? PAD_A[0] : PAD_B[0];
             found = true;
-            if (!strncmp(s + 1, " key", 4))
+            *out++ = !pad ? *s : *s == 'Y' ? PAD_A[0] : PAD_B[0];
+            if (pad && !strncmp(s + 1, " key", 4))
             {
                 out += snprintf(out, end - out + 1, " button");
                 if (out > end)
@@ -261,7 +262,6 @@ void PadPrompt (const char *in, char *out, size_t size)
     }
     *out = '\0';
 
-    // The other questions do not tell how to answer at all.
     if (!found)
-        snprintf(out, start + size - out, "\n" PAD_A " Yes   " PAD_B " No");
+        snprintf(out, start + size - out, "%s", pad ? "\n" PAD_A " Yes   " PAD_B " No" : "\n[Y] Yes   [N] No");
 }
