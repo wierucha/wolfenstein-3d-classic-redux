@@ -1,0 +1,129 @@
+# Wolfenstein 3D Classic Redux 1.0.0 (2026-12-24)
+
+First release, modified from Intenseflow 2026.12.14.
+
+## Steam
+
+- Starts from the Steam release in place of DOSBox: finds the data in `base` and ignores the arguments of DOSBox.
+- Only for Wolfenstein 3D, the data of Spear of Destiny in the Steam release is ignored.
+- Added an installer that finds the game in the Steam libraries and can import the saved games of the DOS version 1.4.
+- Other copies of the game work as well: the installer asks for the folder and copies the data files. The full versions 1.1 to 1.4 and the shareware versions 1.0 to 1.4 are supported, others are refused.
+- Configuration, saved games and high scores are kept in `saves`.
+
+## Controls
+
+- Replaced the joystick code with support for Xbox and PlayStation controllers: analog movement and turning, vibration, hot-plugging, pause on disconnect.
+- Added button prompts for both, they follow the device that was used last.
+- Added a Controller Options screen with turn speed, dead zone, vibration, stick layout and a stick test.
+- Added quick load and quick save with the bumpers in the menu. Quick saves are ordinary saved games with the time in their name. Three are kept, the next one replaces the oldest. One with a new name is kept for good.
+- Saved games can be deleted (X, Square or Del) and renamed (Y, Triangle or R) in the lists.
+- Added an on-screen keyboard to type names, shown if the controller was used last.
+- Questions have no blinking cursor any more.
+- The keyboard and mouse defaults match the original, Run is on the right Shift key. The two Shift keys are separate keys again.
+
+## Display
+
+- Added a Display menu with four levels of detail, fullscreen, widescreen and smooth motion.
+- Smooth motion draws frames between the 70 steps per second of the game, the rules are not affected.
+- Widescreen is off by default. It shows more at the sides, nothing is stretched.
+- Fixed the sides that enemies show at higher detail than the original.
+
+## Other
+
+- The original demos end like in the DOS version, including the last bullet.
+- Added support for the shareware version 1.0. The version of the game is recognized by the contents of its files.
+- Fixed the weapons and some enemies of version 1.1, which has other sprite numbers, and the three-episode version 1.2.
+- The demos of versions before 1.4 are skipped, they were recorded with other rules.
+- Item pickup only follows the original strictly in demos: items directly below the player can be taken.
+- The game runs without a sound device instead of quitting.
+- Fixed writes outside of an array for unassigned mouse and controller buttons.
+- Added the settings file `wolf3d.ini`, fullscreen is the default.
+- New icon.
+- Only Windows is supported.
+
+The changes of Intenseflow up to this point follow.
+
+# 2026.12.14 (2026-12-14)
+
+## SDL3
+
+- Ported from SDL2 to SDL3, tested with SDL 3.2.30. On Windows, `SDL3.dll`
+  replaces `SDL2.dll`.
+- Dropped the SDL2_mixer dependency. The digitized sounds, the OPL music and the
+  PC speaker are now mixed directly with the same channel layout and panning as
+  before.
+
+## Packaging
+
+- Added an AppStream metainfo file, which is installed to
+  `share/metainfo`.
+- Renamed the desktop file to `io.github.fabiangreffrath.intenseflow.desktop`
+  and set `StartupWMClass` in it.
+
+## Fixes
+
+- Fixed possible distortion of the PC speaker sound when it is played together
+  with loud digitized sounds.
+- Mouse wheel events are ignored while the window has no focus. They used to
+  generate wrong key presses.
+- Fixed a crash on exit with some OpenGL drivers. The video resources are now
+  destroyed and SDL is shut down before the process exits.
+
+# 2026.11.21 (2026-11-21)
+
+This is the first release under the new name *Intenseflow*. The last Wolf4SDL release is `20251124`.
+
+## Rename
+
+- Wolf4SDL is now called Intenseflow, the executable is called `intenseflow`.
+- Added a new icon. It is installed as a 128x128 PNG and built into the Windows
+  executable.
+- The configuration file is called `intenseflow.cfg` for all games instead of
+  `config.<extension>`. A file of Wolf4SDL can be renamed to use it.
+- The configuration file and the saved games are stored in the directory given
+  by `--configdir`. The default is the user data directory of SDL, for example
+  `$HOME/.local/share/intenseflow`, or the directory of the executable on
+  Windows if it is writable. Existing files of Wolf4SDL have to be moved by hand
+  (e.g. from `~/.wolf4sdl`).
+- The manual page, the desktop file and the icon are part of the repository
+  and are installed by CMake.
+- The files are sorted into `src`, `src/opl3`, `dist`, `doc` and `tools`.
+
+## Build system
+
+- Converted the build system from a Makefile to CMake (#43). `version.h` and
+  `config.default` are gone, the remaining feature flags are CMake options.
+- Silenced `-Wcast-align` errors on macOS (#44).
+- Fixed some build warnings.
+
+## Game versions and data files
+
+- One binary runs all versions of the game (#41). The version is detected at
+  runtime from the data files, `--game` chooses one explicitly.
+- The `--mission` parameter implies `--game sod`.
+- A suffix of the executable name like `intenseflow-sod` selects the game as
+  well.
+- The data files are searched in a list of directories that is built at
+  startup (#45): the current directory, the XDG data directories and, on
+  Windows, the directory of the executable.
+
+## Audio
+
+- Updated the OPL3 emulator to Nuked-OPL3-fast v1.8-fast.3.
+
+## Fixes
+
+- Fixed the broken HUD at the original resolution (#40).
+- Fixed the placement of static objects with the info plane codes 70 to 72.
+- Saved games are named after the level (`E1M1` or `MAP01`) if the name was
+  left empty or already is a level name.
+
+## Diagnostics
+
+- Added the `--version` option.
+- The startup log shows the config file, the data directory and the game
+  layout.
+- Improved the error message for missing data files, it lists the searched
+  directories.
+- `Quit()` prints errors to stderr and shows a message box if stdout is not
+  a terminal. Removed the unused DOS text screen code.
