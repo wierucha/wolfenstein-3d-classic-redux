@@ -18,7 +18,7 @@ First release, modified from Intenseflow 2026.12.14.
 - Added quick load and quick save with the bumpers in the menu. Quick saves are ordinary saved games with the time in their name. Three are kept, the next one replaces the oldest. One with a new name is kept for good.
 - Saved games can be deleted (X, Square or Del) and renamed (Y, Triangle or R) in the lists.
 - Added an on-screen keyboard to type names, shown if the controller was used last.
-- Questions have no blinking cursor any more.
+- Questions have no blinking cursor any more and show how to answer.
 - The keyboard and mouse defaults match the original, Run is on the right Shift key. The two Shift keys are separate keys again.
 
 ## Display
