@@ -1,26 +1,30 @@
 <img src="dist/icon.png" alt="" width="64">
 
-# Wolfenstein 3D Classic Redux 1.1.0
+# Wolfenstein 3D Classic Redux 1.2.0
 
 By [wierucha](https://github.com/wierucha)
 
-Unofficial native Windows port of Wolfenstein 3D. It plays like the original and only adds comfort. The Steam version starts from the Steam library as always, any other copy of the game works as well.
+Unofficial native Windows port of Wolfenstein 3D and Spear of Destiny. It plays like the original and only adds comfort. The Steam versions start from the Steam library as always, any other copy of the games works as well.
 
-The game itself is not included. Supported are the full versions 1.1 to 1.4, the shareware versions 1.0 to 1.4 and the [prototypes](#prototypes). Spear of Destiny is not supported yet: uninstall the port to play it in Steam.
+The games themselves are not included. Supported are:
+
+- Wolfenstein 3D: the full versions 1.1 to 1.4, the shareware versions 1.0 to 1.4 and the [prototypes](#prototypes)
+- Spear of Destiny 1.0 and 1.4, with the missions Return to Danger and Ultimate Challenge if you have them
 
 ## Install
 
 1. Download `Wolfenstein-3D-Classic-Redux-Setup.exe` from the Releases page and open it.
-2. It finds the Steam version by itself. For any other copy, choose the folder of the game.
+2. It finds the Steam versions of both games by itself. For any other copy, choose the folder of the game.
 3. Press Play in Steam, or use the new icon on the desktop.
 
-Windows may warn about an unknown publisher, because the installer is not signed: click More info, Run anyway. To go back, uninstall Wolfenstein 3D Classic Redux in the Windows settings.
+Windows may warn about an unknown publisher, because the installer is not signed: click More info, Run anyway. To go back, uninstall it in the Windows settings.
 
-Without the installer: for Steam, copy the `DOSBox` folder from the zip into `steamapps\common\Wolfenstein 3D` and replace `launcher_settings.cfg`. For any other copy, put `wolf3dport.exe` next to `VSWAP.WL6` and start it.
+Without the installer: for Steam, copy the `DOSBox` folder from the zip into `steamapps\common\Wolfenstein 3D` and replace `launcher_settings.cfg`. For Spear of Destiny in Steam, rename `dosbox.exe` in its `base` folder and put `wolf3dport.exe` there as `dosbox.exe`. For any other copy, put `wolf3dport.exe` next to `VSWAP.WL6` or `VSWAP.SOD` and start it.
 
 ## Features
 
 - Starts with Play in Steam or from the desktop, with the original startup screens
+- All missions of Spear of Destiny in one game, chosen under New Game
 - Xbox and PlayStation controllers: analog movement, vibration, hot-plugging, matching button prompts, remapping
 - Keyboard and mouse controls of the 1992 version by default, can be changed in the menu
 - Quick load and quick save, the last three quick saves are kept in the list

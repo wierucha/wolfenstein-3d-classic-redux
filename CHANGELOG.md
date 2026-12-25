@@ -1,3 +1,25 @@
+# Wolfenstein 3D Classic Redux 1.2.0 (2026-12-25)
+
+## Spear of Destiny
+
+- Added Spear of Destiny 1.0 and 1.4. The program plays the game it finds in its folder.
+- Added Return to Danger and Ultimate Challenge. New Game asks for the mission if there is more than one, and saved games know their mission.
+- The Steam version starts the mission that was chosen in Steam.
+- The demos always play in the first mission, for which they were recorded. The original plays them in the levels of the other missions too.
+- The demos play exactly like in the DOS version.
+- The copy protection questions of version 1.0 are left out.
+- Saved games of the DOS versions 1.4 and 1.0 can be imported, the mission is found by itself.
+
+## Installer
+
+- Finds the Steam versions of both games and asks which ones to install.
+- Spear of Destiny is also installed from the Steam release of Wolfenstein 3D, which has its first mission.
+- Each game has its own icon, saved games and entry in the Windows settings.
+
+## Other
+
+- Walls stand out more on the map.
+
 # Wolfenstein 3D Classic Redux 1.1.0 (2026-12-25)
 
 ## New
