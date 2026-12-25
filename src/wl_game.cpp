@@ -1499,6 +1499,7 @@ restartgame:
         DrawLevel ();
 
 startplayloop:
+        Pad_Release ();
         PlayLoop ();
 
         if (gamelayout->spear)

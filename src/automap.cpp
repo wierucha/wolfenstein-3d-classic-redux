@@ -368,11 +368,11 @@ void DrawCounter (void)
         if (!noticestart)
             noticestart = SDL_GetTicks ();
         if (SDL_GetTicks () - noticestart < 1500)
-            drawcorner (notice, port_counter);
+            drawcorner (notice, port_counter && !counterhidden);
         else
             notice[0] = '\0';
     }
-    if (!port_counter)
+    if (!port_counter || counterhidden)
         return;
 
     char text[64];

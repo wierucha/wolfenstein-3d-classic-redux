@@ -5,9 +5,10 @@
 //              Wolfenstein 3D, Spear    Prototypes of 1992    Rise of the Triad    with Y held
 //   up         map                      map                   map                  next ceiling
 //   down       counter                  counter               textures on or off   next floor
-//   left       easier pickups           previous level        previous level       guard
-//   right      crosshair                next level            next level           dog
+//   left       -                        previous level        previous level       guard
+//   right      -                        next level            next level           dog
 //
+// The map and the counter only react if they are switched on in the settings.
 // A direction that was given to something else in the control menu is left alone.
 
 #include "wl_def.h"
@@ -15,16 +16,7 @@
 
 enum { PADBIT_Y = 1 << 3, PADBIT_UP = 1 << 12, PADBIT_RIGHT = 1 << 13, PADBIT_DOWN = 1 << 14, PADBIT_LEFT = 1 << 15 };
 
-static void toggle (int *value, const char *key, const char *name)
-{
-    char text[40];
-
-    *value = !*value;
-    if (key)
-        Port_SaveSetting (key, *value);
-    snprintf (text, sizeof(text), "%s %s", name, *value ? "on" : "off");
-    Notice (text);
-}
+boolean counterhidden;                  // with the directional pad, the setting stays on
 
 // Goes to the next or previous level that is there and has a place for the player. Loads maps on the
 // way, so the level that runs has to end here.
@@ -59,19 +51,18 @@ static void changelevel (int step)
     playstate = ex_warped;
 }
 
+static int held;
+
+// Something that is still held from a menu does not count
+void Pad_Release (void)
+{
+    held = ~0;
+}
+
 // Returns true if the map was opened
 boolean Pad_CheckKeys (void)
 {
-    static int held;
-    static Uint64 last;
-    const Uint64 now = SDL_GetTicks ();
     const int buttons = joystickenabled ? IN_JoyButtons () : 0;
-
-    // Something that is still held from a menu does not count
-    if (now - last > 250)
-        held = buttons;
-    last = now;
-
     int pressed = buttons & ~held;
     held = buttons;
     for (int i = 12; i < 16; i++)
@@ -93,41 +84,19 @@ boolean Pad_CheckKeys (void)
         return false;
     }
 
-    if (pressed & PADBIT_UP)
+    if ((pressed & PADBIT_UP) && port_map)
     {
-        if (port_map)
-        {
-            Map_Show ();
-            return true;
-        }
-        Notice ("The map is off, see Settings");
+        Map_Show ();
+        return true;
     }
-    else if (pressed & PADBIT_DOWN)
+    if (pressed & PADBIT_DOWN)
     {
         if (ROTT)
             Rott_NextPlaneMode ();
-        else
-            toggle (&port_counter, "counter", "Counter");
+        else if (port_counter)
+            counterhidden = !counterhidden;
     }
-    else if (pressed & (PADBIT_LEFT | PADBIT_RIGHT))
-    {
-        if (ROTT || PROTO)
-            changelevel (pressed & PADBIT_LEFT ? -1 : 1);
-        else if (pressed & PADBIT_LEFT)
-            toggle (&port_easypickups, "easypickups", "Easier pickups");
-        else
-        {
-            int on = crosshair;
-            toggle (&on, NULL, "Crosshair");
-            crosshair = on;
-        }
-    }
+    else if ((pressed & (PADBIT_LEFT | PADBIT_RIGHT)) && (ROTT || PROTO))
+        changelevel (pressed & PADBIT_LEFT ? -1 : 1);
     return false;
-}
-
-// For the help in the settings
-void Pad_Help (char *first, char *second, size_t size)
-{
-    snprintf (first, size, "\xec map   \xee %s", ROTT ? "textures" : "counter");
-    snprintf (second, size, ROTT || PROTO ? "\xef previous level   \xed next level" : "\xef pickups   \xed crosshair");
 }

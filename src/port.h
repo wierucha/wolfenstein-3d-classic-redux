@@ -46,7 +46,8 @@ void Notice (const char *text);
 
 // padkeys.cpp
 boolean Pad_CheckKeys (void);
-void Pad_Help (char *first, char *second, size_t size);
+void Pad_Release (void);
+extern boolean counterhidden;
 bool CA_LevelExists (int level);                  // id_ca.cpp
 
 // mission.cpp

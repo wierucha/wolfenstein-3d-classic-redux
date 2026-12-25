@@ -725,6 +725,7 @@ void CheckKeys (void)
         ClearMemory ();
         ClearSplitVWB ();
         US_ControlPanel (scan);
+        Pad_Release ();
 
         DrawPlayBorderSides ();
 
@@ -740,6 +741,7 @@ void CheckKeys (void)
         VW_FadeOut ();
 
         US_ControlPanel (buttonstate[bt_esc] ? sc_Escape : scan);
+        Pad_Release ();
 
         SETFONTCOLOR (0, 15);
         IN_ClearKeysDown ();

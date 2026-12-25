@@ -4257,6 +4257,8 @@ RunSettingScreen (int screen)
 
             *value = !*value;
             Port_SaveSetting (setting.key, *value);
+            if (value == &port_counter)
+                counterhidden = false;
             if (value == &port_widescreen)
                 VL_SetResolution (scaleFactor);
         }
@@ -4311,15 +4313,6 @@ DrawSettingsHelp (int which)
     };
     const char *const *const lines = help[which + (HaveHelpText () ? 0 : 1)];
 
-    // The directional pad has some of these during the game
-    if (IN_PadActive () && which == SetItems.amount - 1)
-    {
-        char first[60], second[60];
-
-        Pad_Help (first, second, sizeof(first));
-        DrawHelp (first, second, true, true);
-        return;
-    }
     DrawHelp (lines[0], lines[1], true, true);
 }
 
