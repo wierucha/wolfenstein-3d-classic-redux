@@ -25,6 +25,8 @@ int screenBits = -1;      // use "best" color depth according to libSDL
 SDL_Window *window;
 SDL_Renderer *renderer;
 static SDL_Texture *texture;
+static boolean shown;               // the texture has the picture of the last flip
+static Uint64 lastpresent;
 
 SDL_Surface *screen = NULL;
 unsigned screenPitch;
@@ -79,6 +81,7 @@ void	VL_Shutdown (void)
 	SDL_DestroySurface(screen);
 	screenBuffer = screen = curSurface = NULL;
 
+	shown = false;
 	SDL_DestroyTexture(texture);
 	SDL_DestroyRenderer(renderer);
 	SDL_DestroyWindow(window);
@@ -229,6 +232,7 @@ void VL_SetResolution (int newscale)
 {
     VL_PickSize(newscale);
 
+    shown = false;
     SDL_DestroyTexture(texture);
     SDL_DestroySurface(screen);
     SDL_DestroySurface(screenBuffer);
@@ -332,14 +336,46 @@ void VL_GetColor	(int color, int *red, int *green, int *blue)
  */
 
 // IOANCH: major thanks to http://sandervanderburg.blogspot.ro/2014/05/rendering-8-bit-palettized-surfaces-in.html
+static void Present (void)
+{
+    SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
+    SDL_RenderClear(renderer);
+    SDL_RenderTexture(renderer, texture, NULL, NULL);
+    SDL_RenderPresent(renderer);
+    lastpresent = SDL_GetTicks();
+}
+
 void VL_Flip()
 {
-   SDL_UpdateTexture(texture, NULL, screen->pixels, screen->pitch);
+    SDL_UpdateTexture(texture, NULL, screen->pixels, screen->pitch);
+    shown = true;
+    Present();
+}
 
-   SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
-   SDL_RenderClear(renderer);
-   SDL_RenderTexture(renderer, texture, NULL, NULL);
-   SDL_RenderPresent(renderer);
+// The Steam overlay is drawn into the pictures of the game, so it only moves when the game sends
+// new ones. The menus and texts stand still, there the last picture is sent again and again.
+void VL_KeepAlive (void)
+{
+    if (shown && SDL_GetTicks() - lastpresent >= 4)
+        Present();
+}
+
+void VL_Delay (int ms)
+{
+    const Uint64 end = SDL_GetTicks() + (ms > 0 ? ms : 0);
+
+    VL_KeepAlive();
+    if (ms <= 20)                   // the short waits are in loops
+    {
+        SDL_Delay(ms > 0 ? ms : 0);
+        return;
+    }
+    for (Uint64 now; (now = SDL_GetTicks()) < end; )
+    {
+        SDL_Delay(end - now < 5 ? (Uint32) (end - now) : 5);
+        if (end > SDL_GetTicks() + 20)      // waiting for the screen must not take too long
+            VL_KeepAlive();
+    }
 }
 
 //===========================================================================

@@ -652,7 +652,7 @@ void ShowArticle (char *article)
                 firstpage = false;
             }
         }
-        SDL_Delay(5);
+        VL_Delay(5);
 
         LastScan = 0;
         ReadAnyControl(&ci);
@@ -716,7 +716,7 @@ void ShowArticle (char *article)
                 }
                 while (ci.button0)
                 {
-                    SDL_Delay(5);
+                    VL_Delay(5);
                     ReadAnyControl(&ci);
                 }
                 TicDelay(20);

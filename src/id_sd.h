@@ -121,9 +121,11 @@ extern  int             DigiChannel[];
 
 #define GetTimeCount()  (((Uint32)SDL_GetTicks()*7)/100)
 
+void VL_Delay (int ms);
+
 inline void Delay(int wolfticks)
 {
-    if(wolfticks>0) SDL_Delay(wolfticks * 100 / 7);
+    if(wolfticks>0) VL_Delay(wolfticks * 100 / 7);
 }
 
 // Function prototypes

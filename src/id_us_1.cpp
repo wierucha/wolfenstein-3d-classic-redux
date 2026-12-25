@@ -933,7 +933,7 @@ US_LineInput(int x,int y,char *buf,const char *def,boolean escok,
 
 			cursorvis ^= true;
 		}
-		else SDL_Delay(5);
+		else VL_Delay(5);
 		if (cursorvis)
 			USL_XORICursor(x,y,s,cursor);
 
@@ -957,7 +957,7 @@ US_LineInput(int x,int y,char *buf,const char *def,boolean escok,
 	while (IN_JoyButtons())
 	{
 		IN_ProcessEvents();
-		SDL_Delay(5);
+		VL_Delay(5);
 	}
 	IN_ClearKeysDown();
 	return(result);

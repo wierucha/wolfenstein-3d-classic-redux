@@ -31,7 +31,10 @@ extern SDL_Color gamepal[256];
 // VGA hardware routines
 //
 
-#define VL_WaitVBL(a) SDL_Delay((a)*8)
+#define VL_WaitVBL(a) VL_Delay((a)*8)
+
+void VL_KeepAlive (void);           // sends the last picture again
+void VL_Delay (int ms);             // waits and keeps the picture alive
 
 extern SDL_Renderer *renderer;
 void VL_CreateWindow (const char *title);

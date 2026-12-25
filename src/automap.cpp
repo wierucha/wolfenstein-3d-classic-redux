@@ -347,14 +347,14 @@ void Map_Show (void)
             break;
         if (LastScan != sc_None || IN_MouseButtons ())
             break;
-        SDL_Delay (5);
+        VL_Delay (5);
     }
 
     // Do not shoot or open the menu with the same press.
     while (IN_JoyButtons () || IN_MouseButtons ())
     {
         IN_ProcessEvents ();
-        SDL_Delay (5);
+        VL_Delay (5);
     }
     IN_ClearKeysDown ();
     if (viewsize != 21)

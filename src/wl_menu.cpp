@@ -1572,7 +1572,7 @@ EndLSAction (void)
     {
         DiskFlopAnim (LSA_X + 8, LSA_Y + 5);
         SDL_PumpEvents ();
-        SDL_Delay (10);
+        VL_Delay (10);
     }
 }
 
@@ -1996,7 +1996,7 @@ QuickSave (void)
     {
         SD_PlaySound (NOWAYSND);
         Message ("All ten slots are in use.\nDelete a saved game first.");
-        SDL_Delay (2500);
+        VL_Delay (2500);
         IN_ClearKeysDown ();
         return false;
     }
@@ -2083,7 +2083,7 @@ QuickSave (void)
     {
         Message ("Could not save");
         SD_PlaySound (NOWAYSND);
-        SDL_Delay (1500);
+        VL_Delay (1500);
     }
     IN_ClearKeysDown ();
     return ok;
@@ -2495,7 +2495,7 @@ MouseSensitivity (int)
         VWB_DrawPic (33, 81 + (ma == &mouseadjustment ? 0 : offset), shape);
         VW_UpdateScreen ();
 
-        SDL_Delay(5);
+        VL_Delay(5);
         ReadAnyControl (&ci);
         switch (ci.dir)
         {
@@ -2901,7 +2901,7 @@ EnterCtrlData (int index, CustomCtrls * cust, void (*DrawRtn) (int), void (*Prin
             redraw = 0;
         }
 
-        SDL_Delay(5);
+        VL_Delay(5);
         ReadAnyControl (&ci);
 
         // [FG] extended "Customize" menus
@@ -2962,7 +2962,7 @@ EnterCtrlData (int index, CustomCtrls * cust, void (*DrawRtn) (int), void (*Prin
                     lastFlashTime = GetTimeCount();
                     VW_UpdateScreen ();
                 }
-                else SDL_Delay(5);
+                else VL_Delay(5);
 
                 //
                 // WHICH TYPE OF INPUT DO WE PROCESS?
@@ -3181,7 +3181,7 @@ EnterCtrlData (int index, CustomCtrls * cust, void (*DrawRtn) (int), void (*Prin
                 while (!cust->allowed[which]);
                 redraw = 1;
                 SD_PlaySound (MOVEGUN1SND);
-                while (ReadAnyControl (&ci), ci.dir != dir_None) SDL_Delay(5);
+                while (ReadAnyControl (&ci), ci.dir != dir_None) VL_Delay(5);
                 IN_ClearKeysDown ();
                 break;
 
@@ -3195,7 +3195,7 @@ EnterCtrlData (int index, CustomCtrls * cust, void (*DrawRtn) (int), void (*Prin
                 while (!cust->allowed[which]);
                 redraw = 1;
                 SD_PlaySound (MOVEGUN1SND);
-                while (ReadAnyControl (&ci), ci.dir != dir_None) SDL_Delay(5);
+                while (ReadAnyControl (&ci), ci.dir != dir_None) VL_Delay(5);
                 IN_ClearKeysDown ();
                 break;
             case dir_North:
@@ -3929,7 +3929,7 @@ CP_ChangeView (int)
     do
     {
         CheckPause ();
-        SDL_Delay(5);
+        VL_Delay(5);
         ReadAnyControl (&ci);
         switch (ci.dir)
         {
@@ -4509,7 +4509,7 @@ CP_PadOptions (int)
         DrawStickTest (1, 256);
         VWB_RefreshFooter ();
         VW_UpdateScreen ();
-        SDL_Delay (5);
+        VL_Delay (5);
         ReadAnyControl (&ci);
 
         if (ci.button1 || Keyboard[sc_Escape])
@@ -4896,7 +4896,7 @@ HandleMenu (CP_iteminfo * item_i, CP_itemtype * items, void (*routine) (int w))
                 routine (which);
             VW_UpdateScreen ();
         }
-        else SDL_Delay(5);
+        else VL_Delay(5);
 
         CheckPause ();
         VWB_RefreshFooter ();
@@ -5141,7 +5141,7 @@ DrawHalfStep (int x, int y)
     VWB_DrawPic (x, y, C_CURSOR1PIC);
     VW_UpdateScreen ();
     SD_PlaySound (MOVEGUN1SND);
-    SDL_Delay (8 * 100 / 7);
+    VL_Delay (8 * 100 / 7);
 }
 
 
@@ -5183,7 +5183,7 @@ TicDelay (int count)
     int32_t startTime = GetTimeCount ();
     do
     {
-        SDL_Delay(5);
+        VL_Delay(5);
         ReadAnyControl (&ci);
     }
     while ((int32_t) GetTimeCount () - startTime < count && ci.dir != dir_None);
@@ -5370,7 +5370,7 @@ Confirm (const char *string)
     do
     {
         ReadAnyControl(&ci);
-        SDL_Delay(5);
+        VL_Delay(5);
     }
     while (!Keyboard[sc_Y] && !Keyboard[sc_N] && !Keyboard[sc_Escape] && !ci.button0 && !ci.button1);
 

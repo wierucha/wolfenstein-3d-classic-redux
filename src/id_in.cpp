@@ -741,7 +741,8 @@ void IN_WaitAndProcessEvents()
 {
     SDL_Event event;
     // The callers poll the pad as well, so do not sleep until the next event.
-    if(!SDL_WaitEventTimeout(&event, 20)) return;
+    VL_KeepAlive();
+    if(!SDL_WaitEventTimeout(&event, 5)) return;
     do
     {
         processEvent(&event);
@@ -1024,7 +1025,7 @@ boolean IN_UserInput(longword delay)
         IN_ProcessEvents();
 		if (IN_CheckAck())
 			return true;
-        SDL_Delay(5);
+        VL_Delay(5);
 	} while (GetTimeCount() - lasttime < delay);
 	return(false);
 }
