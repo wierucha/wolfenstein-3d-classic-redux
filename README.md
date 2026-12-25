@@ -50,7 +50,7 @@ Optional, under Settings in the menu:
 | RT | R2 | Fire |
 | A, X | Cross, Square | Open doors, push walls |
 | LB / RB | L1 / R1 | Previous / next weapon |
-| D-pad | D-pad | Map (up), counter (down), easier pickups (left), crosshair (right) |
+| D-pad | D-pad | Map (up), show or hide the counter (down), if they are on in the settings |
 | Start / Back | Options / touchpad | Menu / pause |
 | LB / RB in the menu | L1 / R1 in the menu | Quick load / quick save |
 | X / Y in the save list | Square / Triangle in the save list | Delete / rename |
