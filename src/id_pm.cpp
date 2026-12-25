@@ -23,6 +23,7 @@ void PM_Startup()
         CA_CannotOpen(fname);
     free(fname);
 
+    PMSoundInfoPagePadded = false;
     ChunksInFile = 0;
     if (!fread(&ChunksInFile, sizeof(word), 1, file))
     {

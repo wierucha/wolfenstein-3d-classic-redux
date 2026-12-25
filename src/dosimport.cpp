@@ -1,8 +1,8 @@
 // Wolfenstein 3D Classic Redux, Copyright (C) 2026 wierucha, GPL-2.0
 //
-// Imports the saved games of the DOS version 1.4 that Steam ships.
+// Imports the saved games of the DOS version 1.4 that Steam ships, and of Spear of Destiny 1.0.
 //
-// They contain 16-bit addresses of wolf3d.exe. The table below translates them, a
+// They contain 16-bit addresses of wolf3d.exe and spear.exe. The tables below translate them, a
 // save of any other version does not fit and is refused. The result is the format of SaveTheGame(),
 // where states and sprites have the numbers of the original as well.
 
@@ -21,6 +21,14 @@ static const staterange wolfstates[] =
 {
     { 0x190c, 1, 1 }, { 0x191c, 2, 1 }, { 0x1bfa, 3, 172 }, { 0x26cc, 175, 120 }, { 0x2e54, 295, 11 }
 };
+static const staterange spearstates[] =
+{
+    { 0x17ac, 1, 1 }, { 0x17bc, 2, 1 }, { 0x1aaa, 3, 134 }, { 0x231c, 137, 128 }
+};
+static const staterange spear10states[] =
+{
+    { 0x1712, 1, 1 }, { 0x1722, 2, 1 }, { 0x1a10, 3, 134 }, { 0x2282, 137, 128 }
+};
 static const struct
 {
     const char *ext;
@@ -30,7 +38,9 @@ static const struct
     int levelratios;
 } versions[] =
 {
-    { "wl6", wolfstates, lengthof(wolfstates), 0x893c, 8 }
+    { "wl6", wolfstates, lengthof(wolfstates), 0x893c, 8 },
+    { "sod", spearstates, lengthof(spearstates), 0x853c, 20 },
+    { "sod", spear10states, lengthof(spear10states), 0x78aa, 20 }
 };
 
 // Reads the little endian 16-bit structures, their longs are not aligned
@@ -323,6 +333,8 @@ static bool convert (const std::vector<byte> &data, int version, std::vector<byt
         tiles[wall[1] + dx[wall[3]]][wall[2] + dy[wall[3]]] = 64;
     }
 
+    const int savedmission = versions[version].levelratios == 20 ? Mission_FromWalls(gs.mapon, &tiles[0][0]) : 0;
+
     // Write everything in the order of SaveTheGame()
     PUT(tiles, sizeof(tiles));
     for (int x = 0; x < MAPSIZE; x++)
@@ -366,6 +378,11 @@ static bool convert (const std::vector<byte> &data, int version, std::vector<byt
 
     const int music = 0;
     append(out, &music, sizeof(music));
+    if (savedmission)
+    {
+        const char tag[4] = { 'M', 'S', 'N', (char) ('0' + savedmission) };     // see Mission_Save()
+        append(out, tag, sizeof(tag));
+    }
     #undef PUT
     return true;
 }
@@ -380,6 +397,11 @@ int Port_ImportSaves (void)
     SetupConfigDir();
     BuildDataDirList();
 
+    // Only the ones of the game that this copy plays, the Steam release of Wolfenstein 3D has both.
+    const char *const game = Port_FindGame();
+    if (game == NULL)
+        return 0;
+
     const std::string dir = std::string(configdir[0] ? configdir : ".") + "/";
     const std::string listpath = dir + "imported.txt";
     std::vector<byte> data, out;
@@ -388,58 +410,59 @@ int Port_ImportSaves (void)
         list.assign(data.begin(), data.end());
 
     for (int i = 0; i < numdatadirs; i++)
-        for (size_t version = 0; version < lengthof(versions); version++)
-            for (char slot = '0'; slot <= '9'; slot++)
+        for (char slot = '0'; slot <= '9'; slot++)
+        {
+            const std::string name = std::string("savegam") + slot + "." + game;
+            char *const path = FileCaseExists((std::string(datadirs[i]) + "/" + name).c_str());
+
+            if (path == NULL)
+                continue;
+            const bool readable = readfile(path, data);
+            free(path);
+            if (!readable || data.empty())
+                continue;
+
+            char id[32];
+            snprintf(id, sizeof(id), "%08x %s", (unsigned) SDL_crc32(0, &data[0], data.size()), name.c_str());
+            if (list.find(id) != std::string::npos || seen.find(id) != std::string::npos)
+                continue;
+            seen += std::string(id) + "\n";         // the list of directories can have one twice
+
+            std::string target;
+            struct stat statbuf;
+            for (char s = slot; target.empty(); s = s == '9' ? '0' : s + 1)
             {
-                const std::string name = std::string("savegam") + slot + "." + versions[version].ext;
-                char *const path = FileCaseExists((std::string(datadirs[i]) + "/" + name).c_str());
+                const std::string t = dir + "savegam" + s + "." + game;
 
-                if (path == NULL)
-                    continue;
-                const bool readable = readfile(path, data);
-                free(path);
-                if (!readable || data.empty())
-                    continue;
-
-                char id[32];
-                snprintf(id, sizeof(id), "%08x %s", (unsigned) SDL_crc32(0, &data[0], data.size()), name.c_str());
-                if (list.find(id) != std::string::npos || seen.find(id) != std::string::npos)
-                    continue;
-                seen += std::string(id) + "\n";         // the list of directories can have one twice
-
-                std::string target;
-                struct stat statbuf;
-                for (char s = slot; target.empty(); s = s == '9' ? '0' : s + 1)
-                {
-                    const std::string t = dir + "savegam" + s + "." + versions[version].ext;
-
-                    if (stat(t.c_str(), &statbuf) != 0)
-                        target = t;
-                    else if (s == (slot == '0' ? '9' : slot - 1))
-                        break;                  // all ten are taken
-                }
-
-                FILE *file = NULL;
-                bool ok = !target.empty() && convert(data, (int) version, out)
-                          && (file = fopen(target.c_str(), "wb")) != NULL;
-                if (file != NULL)
-                {
-                    ok = fwrite(&out[0], 1, out.size(), file) == out.size();
-                    if (fclose(file) != 0)
-                        ok = false;
-                    if (!ok)
-                        remove(target.c_str());
-                }
-
-                printf("%s: %s\n", name.c_str(), ok ? "imported" : "not imported");
-                if (ok)
-                {
-                    imported++;
-                    list += std::string(id) + "\n";
-                }
-                else
-                    failed++;
+                if (stat(t.c_str(), &statbuf) != 0)
+                    target = t;
+                else if (s == (slot == '0' ? '9' : slot - 1))
+                    break;                  // all ten are taken
             }
+
+            FILE *file = NULL;
+            bool ok = false;
+            for (size_t version = 0; version < lengthof(versions) && !target.empty() && !ok; version++)
+                ok = !strcmp(versions[version].ext, game) && convert(data, (int) version, out);
+            ok = ok && (file = fopen(target.c_str(), "wb")) != NULL;
+            if (file != NULL)
+            {
+                ok = fwrite(&out[0], 1, out.size(), file) == out.size();
+                if (fclose(file) != 0)
+                    ok = false;
+                if (!ok)
+                    remove(target.c_str());
+            }
+
+            printf("%s: %s\n", name.c_str(), ok ? "imported" : "not imported");
+            if (ok)
+            {
+                imported++;
+                list += std::string(id) + "\n";
+            }
+            else
+                failed++;
+        }
 
     if (imported)
     {

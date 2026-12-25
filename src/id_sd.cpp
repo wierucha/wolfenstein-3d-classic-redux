@@ -1373,3 +1373,29 @@ SD_MusicPlaying(void)
 
     return(result);
 }
+
+// The digitized sounds are in the page file, so they go and come back with it.
+void
+SD_UnloadDigi(void)
+{
+    SD_StopSound();
+    if (audioMutex)
+        SDL_LockMutex(audioMutex);
+    for (int i = 0; i < NUM_DIGI_CHANNELS; i++)
+        HaltDigiChannel(i);
+    for (int i = 0; i < STARTMUSIC - STARTDIGISOUNDS; i++)
+    {
+        if (SoundChunks[i].abuf) SDL_free(SoundChunks[i].abuf);
+        memset(&SoundChunks[i], 0, sizeof(SoundChunks[i]));
+    }
+    if (audioMutex)
+        SDL_UnlockMutex(audioMutex);
+    free(DigiList);
+    DigiList = NULL;
+}
+
+void
+SD_ReloadDigi(void)
+{
+    SDL_SetupDigi();
+}

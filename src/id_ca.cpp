@@ -15,6 +15,7 @@ loaded into the data segment
 */
 
 #include <sys/types.h>
+#include <sys/stat.h>
 #if defined _WIN32
     #include <io.h>
 #else
@@ -1252,4 +1253,67 @@ void CA_CannotOpen(const char *string)
     strcat(str,string);
     strcat(str,"!\n");
     Quit (str);
+}
+
+// Opens the maps again after the extension has changed. No map is loaded then.
+void CA_ReloadMaps (void)
+{
+    if (maphandle != -1)
+        close (maphandle);
+    maphandle = -1;
+    for (int i = 0; i < NUMMAPS; i++)
+    {
+        free (mapheaderseg[i]);
+        mapheaderseg[i] = NULL;
+    }
+    for (int i = 0; i < MAPPLANES; i++)
+    {
+        free (mapsegs[i]);
+        mapsegs[i] = NULL;
+    }
+    CAL_SetupMapFile ();
+    mapon = -1;
+}
+
+// Reads the walls of a level from the maps with this extension, without a change of anything else.
+bool CA_ReadWalls (const char *ext, int level, word *walls)
+{
+    char *const headpath = DataFilePath (mheadname, ext), *const mappath = DataFilePath ("gamemaps.", ext);
+    memptr head = NULL, maps = NULL;
+    struct stat headstat, mapstat;
+    bool ok = false;
+
+    if (stat (headpath, &headstat) == 0 && stat (mappath, &mapstat) == 0 && level >= 0
+        && headstat.st_size >= 2 + 4 * (level + 1)
+        && CA_LoadFile (headpath, &head) && CA_LoadFile (mappath, &maps))
+    {
+        word tag;
+        int32_t offset;
+        maptype map;
+
+        memcpy (&tag, head, 2);
+        memcpy (&offset, (byte *) head + 2 + 4 * level, 4);
+        if (offset > 0 && offset + (long) sizeof(map) <= mapstat.st_size)
+        {
+            memcpy (&map, (byte *) maps + offset, sizeof(map));
+            if (map.width == MAPSIZE && map.height == MAPSIZE && map.planestart[0] > 0
+                && map.planestart[0] + (long) map.planelength[0] <= mapstat.st_size)
+            {
+                word *const source = (word *) (void *) ((byte *) maps + map.planestart[0]);
+                const int expanded = *source;
+                word *const buffer = (word *) malloc (expanded);
+
+                CHECKMALLOCRESULT(buffer);
+                CAL_CarmackExpand ((byte *) (source + 1), buffer, expanded);
+                CA_RLEWexpand (buffer + 1, walls, MAPSIZE * MAPSIZE * 2, tag);
+                free (buffer);
+                ok = true;
+            }
+        }
+    }
+    free (head);
+    free (maps);
+    free (headpath);
+    free (mappath);
+    return ok;
 }

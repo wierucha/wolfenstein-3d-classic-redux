@@ -237,6 +237,7 @@ static void FillSaveGameNameWithLevel (char *name);
 static char SaveGameNames[10][32];
 static unsigned SaveGameQuick[10];  // 0 = no quick save, otherwise counts up
 static char SaveName[13] = "savegam?.";
+char saveextension[5];
 
 
 ////////////////////////////////////////////////////////////////////
@@ -1011,10 +1012,63 @@ CP_ViewScores (int)
 // START A NEW GAME
 //
 ////////////////////////////////////////////////////////////////////
+
+// The missions of Spear of Destiny, only the ones that are there. The pictures need four lines each.
+#define MISSIONLINES 4
+static CP_iteminfo MissionItems = { NE_X, NE_Y + 2, 0, 0, 108 };
+static CP_itemtype MissionMenu[2 * MISSIONLINES + 1];
+static int MissionNumbers[3];
+
+// Returns the number of the mission or 0
+static int
+ChooseMission (void)
+{
+    static int count;
+    int which;
+
+    if (!count)
+    {
+        for (int i = 1; i <= 3; i++)
+            if (Mission_Available (i))
+            {
+                CP_itemtype &item = MissionMenu[count * MISSIONLINES];
+
+                item.active = 1;
+                snprintf (item.string, sizeof(item.string), "Mission %d\n%s", i, Mission_Name (i));
+                if (i == mission)
+                    MissionItems.curpos = count * MISSIONLINES;
+                MissionNumbers[count++] = i;
+            }
+        MissionItems.amount = (count - 1) * MISSIONLINES + 1;
+    }
+
+    ClearMScreen ();
+    VWB_DrawPic (112, 184, C_MOUSELBACKPIC);
+    DrawWindow (NE_X - 4, NE_Y - 4, NE_W + 8, NE_H + 8, BKGDCOLOR);
+    SETFONTCOLOR (READHCOLOR, BKGDCOLOR);
+    PrintY = 2;
+    WindowX = 0;
+    US_CPrint ("Which mission to play?");
+
+    SETFONTCOLOR (TEXTCOLOR, BKGDCOLOR);
+    DrawMenu (&MissionItems, &MissionMenu[0]);
+    for (int i = 0; i < count; i++)
+        Mission_DrawPicture (MissionNumbers[i], NE_X + 32, NE_Y + 2 + i * MISSIONLINES * 13);
+    VW_UpdateScreen ();
+    MenuFadeIn ();
+    WaitKeyUp ();
+
+    which = HandleMenu (&MissionItems, &MissionMenu[0], NULL);
+    if (which >= 0)
+        ShootSnd ();
+    MenuFadeOut ();
+    return which < 0 ? 0 : MissionNumbers[which / MISSIONLINES];
+}
+
 int
 CP_NewGame (int)
 {
-    int which, episode;
+    int which, episode, chosenmission = mission;
 
     if (gamelayout->spear)
     {
@@ -1092,6 +1146,16 @@ CP_NewGame (int)
     {
         episode = 0;
 
+        if (Mission_Count () > 1)
+        {
+            chosenmission = ChooseMission ();
+            if (!chosenmission)
+            {
+                CacheLump (LUMP_OPTIONS);
+                return 0;
+            }
+        }
+
         //
         // ALREADY IN A GAME?
         //
@@ -1118,11 +1182,18 @@ CP_NewGame (int)
         }
 
         UnCacheLump (LUMP_NEWGAME);
+        if (Mission_Count () > 1)
+            goto firstpart;
         CacheLump (LUMP_OPTIONS);
         return 0;
     }
 
     ShootSnd ();
+    if (chosenmission != mission)
+    {
+        SD_WaitSoundDone ();
+        Mission_Switch (chosenmission);
+    }
     NewGame (which, episode);
     StartGame = 1;
     MenuFadeOut ();
@@ -1647,7 +1718,7 @@ DrawLoadSaveScreen (int loadsave)
 static void
 SaveGamePath (char *path, size_t size, int slot)
 {
-    snprintf (path, size, "%s/savegam%d.%s", configdir[0] ? configdir : ".", slot, extension);
+    snprintf (path, size, "%s/savegam%d.%s", configdir[0] ? configdir : ".", slot, saveextension);
 }
 
 static void
@@ -1788,6 +1859,13 @@ static bool StartsWithMapIdentifier(const char *name)
         return true;
     }
 
+    // Spear of Destiny with its missions: M<digit>-<digit><digit>
+    if (len >= 5 && (name[0] == 'M' || name[0] == 'm') && name[1] >= '1' && name[1] <= '3' && name[2] == '-'
+        && name[3] >= '0' && name[3] <= '9' && name[4] >= '0' && name[4] <= '9')
+    {
+        return true;
+    }
+
     // Spear of Destiny: MAP<digit><digit>
     if (len >= 5 &&
         (name[0] == 'M' || name[0] == 'm') &&
@@ -1806,7 +1884,12 @@ static bool StartsWithMapIdentifier(const char *name)
 static void FillSaveGameNameWithLevel(char *name)
 {
     if (gamelayout->spear)
-        snprintf(name, sizeof(SaveGameNames[0]), "MAP%02d", gamestate.mapon + 1);
+    {
+        if (Mission_Count () > 1)
+            snprintf(name, sizeof(SaveGameNames[0]), "M%d-%02d", mission, gamestate.mapon + 1);
+        else
+            snprintf(name, sizeof(SaveGameNames[0]), "MAP%02d", gamestate.mapon + 1);
+    }
     else
         snprintf(name, sizeof(SaveGameNames[0]), "E%dM%d", gamestate.episode + 1, gamestate.mapon + 1);
 }
@@ -3998,9 +4081,6 @@ CP_Display (int)
 {
     int which;
 
-    // Spear of Destiny keeps these with the graphics of other menus.
-    CA_CacheGrChunk (C_SELECTEDPIC);
-    CA_CacheGrChunk (C_NOTSELECTEDPIC);
     CA_CacheGrChunk (STARTFONT);
 
     DrawDisplayMenu ();
@@ -4040,11 +4120,6 @@ CP_Display (int)
 
     MenuFadeOut ();
 
-    if (gamelayout->spear)
-    {
-        UNCACHEGRCHUNK (C_SELECTEDPIC);
-        UNCACHEGRCHUNK (C_NOTSELECTEDPIC);
-    }
 
     return 0;
 }
@@ -5467,7 +5542,7 @@ static long datafilesize (const char *name, const char *ext)
 static bool FindGameLayout (const char *name, gamelayout_t *layout)
 {
     const bool threeepisodes = !strcmp(name, "wl3");
-    const long numoffsets = datafilesize("vgahead.", name) / 3;
+    const long numoffsets = datafilesize("vgahead.", mission && !strcmp(name, "sod") ? Mission_Graphics() : name) / 3;
     int match = -1, first = -1;
 
     for (int i = 0; i < NUMLAYOUTS; i++)
@@ -5559,11 +5634,10 @@ CheckForEpisodes (void)
 
     // The first game in the order of priority that has a complete set of game files wins.
     // Its data directory is the first one in the list that has this set.
-    const char *name = NULL;
+    const char *name = NULL, *graphname = NULL;
     for (size_t i = 0; i < sizeof(gamenames) / sizeof(gamenames[0]) && name == NULL; i++)
     {
         const bool issod = !strcmp(gamenames[i], "sod");
-        char ext[5];
 
         if (param_game && strcmp(param_game, gamenames[i]))
             continue;
@@ -5572,18 +5646,24 @@ CheckForEpisodes (void)
         if (param_mission > 0 && !issod)
             continue;
 
-        if (issod && param_mission > 0)
-            snprintf(ext, sizeof(ext), "sd%d", param_mission & 3);   // 1 to 3
-        else
-            snprintf(ext, sizeof(ext), "%s", gamenames[i]);
+        if (issod)
+        {
+            graphname = Mission_Find(param_mission);
+            if (graphname != NULL)
+            {
+                name = gamenames[i];
+                strcpy (extension, Mission_Extension());
+            }
+            continue;
+        }
 
         for (int d = 0; d < numdatadirs; d++)
         {
-            if (DataSetComplete(datadirs[d], ext, gamenames[i]))
+            if (DataSetComplete(datadirs[d], gamenames[i], gamenames[i]))
             {
-                name = gamenames[i];
+                name = graphname = gamenames[i];
                 datadir = datadirs[d];
-                strcpy (extension, ext);
+                strcpy (extension, name);
                 break;
             }
         }
@@ -5602,8 +5682,9 @@ CheckForEpisodes (void)
     printf("Data dir: %s (%s)\n", datadir, name);
 
     static gamelayout_t layout;
-    if (!FindGameLayout (name, &layout) && name[0] == 'w' && !param_ignorenumchunks)
-        Quit ("This version of Wolfenstein 3D is an early prototype or was modified.\n\nThe full versions 1.1 to 1.4, "
+    if (!FindGameLayout (name, &layout) && !param_ignorenumchunks)
+        Quit (name[0] != 'w' ? "This version of Spear of Destiny was modified and does not work."
+              : "This version of Wolfenstein 3D is an early prototype or was modified.\n\nThe full versions 1.1 to 1.4, "
               "the shareware versions 1.0 to 1.4\nand the prototypes of March 12, March 14, April 13, April 16,\nMay 14 and May 30, 1992 and of Rise of the Triad are supported.");
 
     gamelayout = &layout;
@@ -5663,10 +5744,11 @@ CheckForEpisodes (void)
     else if (gamelayout->upload)
         numEpisodesMissing = 5;
 
-    strcpy (graphext, name);
-    strcpy (audioext, name);
+    strcpy (graphext, graphname);
+    strcpy (audioext, graphname);
 
-    strcat (SaveName, extension);
+    strcpy (saveextension, name);       // all missions share the saved games and the scores
+    strcat (SaveName, saveextension);
     strcat (demoname, extension);
 
     if (!gamelayout->spear)

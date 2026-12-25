@@ -102,6 +102,7 @@ int     param_samplerate = 44100;
 int     param_audiobuffer = -1;
 
 int     param_mission = 0;
+static int startmission = 0;            // like param_mission, but without an error if it is not there
 const char *param_game = NULL;          // data file extension to use, NULL for automatic
 boolean param_ignorenumchunks = false;
 boolean always_run = false;
@@ -516,6 +517,7 @@ boolean SaveTheGame(FILE *file,int x,int y)
 
     fwrite (&lastgamemusicoffset,sizeof(lastgamemusicoffset),1,file);
     Map_Save (file);
+    Mission_Save (file);
 
     return(true);
 }
@@ -549,6 +551,15 @@ boolean LoadTheGame(FILE *file,int x,int y)
     int actnum=0, i;
 
     checksum = 0;
+
+    if (!Mission_Load (file))
+    {
+        Message ("This saved game is from\na mission that is\nnot installed.");
+        IN_ClearKeysDown ();
+        IN_Ack ();
+        loadedgame = false;
+        return false;
+    }
 
 #define fread2(a,b,c,d) if(!fread(a,b,c,d)){goto fail;}
     DiskFlopAnim(x,y);
@@ -898,8 +909,7 @@ void SignonScreen (void)                        // VGA version
 
     VL_SetVGAPlaneMode ();
 
-    if (!gamelayout->spear)
-        LoadSignon (signon);
+    LoadSignon (signon);
     VL_MungePic (signon,320,200);
     VL_MemToScreen (signon,320,200,0,0);
 }
@@ -1650,6 +1660,8 @@ if (!param_demotest)
                 continue;
             }
 
+            // They were recorded in the first mission, the original plays them in the levels of the others too
+            Mission_Switch (1);
             if (!gamelayout->spear_demo)
             {
                 PlayDemo (LastDemo++%4);
@@ -1880,7 +1892,16 @@ static void CheckParameters(int argc, char *argv[])
             param_ignorenumchunks = true;
         else IFARG("--help")
             showHelp = true;
-        // Everything else is ignored: Steam starts this with the arguments of DOSBox.
+        // Steam starts this with the arguments of DOSBox, for Spear of Destiny one is the program of the mission.
+        else
+        {
+            const size_t length = strlen (arg);
+
+            if (length >= 10 && !SDL_strcasecmp (arg + length - 8, "-SOD.exe")
+                && SDL_toupper (arg[length - 10]) == 'M' && arg[length - 9] >= '1' && arg[length - 9] <= '3')
+                startmission = arg[length - 9] - '0';
+        }
+        // Everything else is ignored
     }
     if(hasError || showHelp)
     {
@@ -1966,6 +1987,12 @@ int main (int argc, char *argv[])
     Port_SelectGame();
 
     CheckForEpisodes();
+
+    if (param_mission == 0 && Mission_Available(startmission))
+    {
+        mission = startmission;
+        strcpy(extension, Mission_Extension());
+    }
 
     InitGame();
 

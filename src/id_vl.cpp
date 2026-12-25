@@ -202,7 +202,10 @@ void	VL_SetVGAPlaneMode (void)
     memcpy (gamepal, gamelayout->spear ? sodpal : wolfpal, sizeof(gamepal));
     memcpy (curpal, gamepal, sizeof(curpal));
 
-    VL_CreateWindow(PROJECT_NAME);
+    // The second icon is the one for Spear of Destiny, see dist/wolf3dport.rc
+    if (gamelayout->spear)
+        SDL_SetHint(SDL_HINT_WINDOWS_INTRESOURCE_ICON, "2");
+    VL_CreateWindow(gamelayout->spear ? "Spear of Destiny Classic Redux" : PROJECT_NAME);
     CreateBuffers();
 }
 

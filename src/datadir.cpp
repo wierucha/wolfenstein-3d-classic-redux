@@ -2,6 +2,7 @@
 // that tolerates the usual case variations of the file names.
 
 #include "wl_def.h"
+#include "port.h"
 
 #include <sys/stat.h>
 
@@ -435,7 +436,7 @@ const char *ConfigFilePath (void)
     static char *path;
 
     if (path == NULL)
-        path = joinpath(configdir[0] != '\0' ? configdir : ".", "config.", extension);
+        path = joinpath(configdir[0] != '\0' ? configdir : ".", "config.", saveextension);
 
     return path;
 }

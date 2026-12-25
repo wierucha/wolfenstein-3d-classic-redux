@@ -210,7 +210,7 @@ static bytes unpack (const bytes &in)
 void LoadSignon (byte *picture)
 {
     bytes file;
-    char *const path = DataFilePath (PROTO ? "wolf1v." : "wolf3d.", "exe");
+    char *const path = DataFilePath (PROTO ? "wolf1v." : gamelayout->spear ? "spear." : "wolf3d.", "exe");
     const bool found = readfile (path, file);
 
     free (path);

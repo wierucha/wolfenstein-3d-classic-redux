@@ -28,6 +28,7 @@ void Port_ReadSettings (void);
 void Port_SelectGame (void);
 int Port_ImportSaves (void);
 int Port_CheckData (void);
+const char *Port_FindGame (void);
 bool KnownDataVersion (const char *name);         // wl_menu.cpp
 void Port_SaveSetting (const char *key, int value);
 
@@ -41,5 +42,28 @@ boolean Map_KeyPressed (void);
 void Map_Save (FILE *file);
 void Map_Load (FILE *file);
 void DrawCounter (void);
+
+// mission.cpp
+#define MISSIONPICW 64
+#define MISSIONPICH 40
+extern int mission;             // 1 to 3 while Spear of Destiny runs, otherwise 0
+extern char saveextension[5];   // of saved games and scores, wl_menu.cpp
+const char *Mission_Find (int wanted);
+const char *Mission_Extension (void);
+const char *Mission_Graphics (void);
+bool Mission_Available (int number);
+int Mission_Count (void);
+const char *Mission_Name (int number);
+void Mission_Switch (int number);
+void Mission_Save (FILE *file);
+bool Mission_Load (FILE *file);
+int Mission_FromWalls (int level, const byte *tiles);
+void Mission_DrawPicture (int number, int left, int top);
+
+void InitDigiMap (void);                          // wl_main.cpp
+void SD_UnloadDigi (void);                        // id_sd.cpp
+void SD_ReloadDigi (void);
+void CA_ReloadMaps (void);                        // id_ca.cpp
+bool CA_ReadWalls (const char *ext, int level, word *walls);
 
 #endif

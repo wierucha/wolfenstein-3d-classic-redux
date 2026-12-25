@@ -95,8 +95,8 @@ static int wallcolor (int tile)
 
         // Dark walls have to stand out from the floor as well.
         const int bright = SDL_max (r, SDL_max (g, b));
-        if (bright && bright < 150)
-            r = r * 150 / bright, g = g * 150 / bright, b = b * 150 / bright;
+        if (bright && bright < 190)
+            r = r * 190 / bright, g = g * 190 / bright, b = b * 190 / bright;
 
         for (int i = 1; i < 255; i++)
         {

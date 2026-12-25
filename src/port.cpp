@@ -197,7 +197,8 @@ void Port_ReadSettings (void)
 }
 
 // Finds the data of Wolfenstein 3D: all six episodes, the first three or the shareware episode.
-static const char *findgame (void)
+// Otherwise Spear of Destiny. Its data in the Steam release of Wolfenstein 3D is left to the release of its own.
+const char *Port_FindGame (void)
 {
     static const char *const games[] = { "wl6", "wl3", "wl1" };
 
@@ -210,25 +211,34 @@ static const char *findgame (void)
                 datadir = datadirs[i];
                 return games[g];
             }
+
+    if (Mission_Find(0) != NULL)
+        return "sod";
+
+    for (int i = 0; i < numdatadirs; i++)
+        if (DataSetComplete(datadirs[i], "sdm", "sdm"))
+        {
+            datadir = datadirs[i];
+            return "sdm";
+        }
     return NULL;
 }
 
-// The Steam release has the data of Spear of Destiny as well, this port is for Wolfenstein 3D.
 void Port_SelectGame (void)
 {
     if (param_game != NULL || param_mission > 0)
         return;
 
-    param_game = findgame();
+    param_game = Port_FindGame();
     if (param_game == NULL)
-        Quit("Wolfenstein 3D was not found.\n\nRun the setup again, or put wolf3dport.exe into the folder "
-             "of the game,\nwhere files like VSWAP.WL6 are.");
+        Quit("Wolfenstein 3D or Spear of Destiny was not found.\n\nRun the setup again, or put wolf3dport.exe "
+             "into the folder of the game,\nwhere files like VSWAP.WL6 or VSWAP.SOD are.");
 }
 
 // Used by the installer. Returns 0 if the port can play the game data, 1 = not found, 2 = other version
 int Port_CheckData (void)
 {
-    const char *const game = findgame();
+    const char *const game = Port_FindGame();
 
     return game == NULL ? 1 : KnownDataVersion(game) ? 0 : 2;
 }
