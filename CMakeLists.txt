@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.13)
 
 project(
     "Wolfenstein 3D Classic Redux"
-    VERSION 1.0.0
+    VERSION 1.1.0
     LANGUAGES C CXX
 )
 
@@ -56,6 +56,10 @@ set(SRCS
     layouts_gen.cpp
     opl3/opl3.c
     padglyph.cpp
+    automap.cpp
+    proto92.cpp
+    rott0993.cpp
+    exesignon.cpp
     port.cpp
     smooth.cpp
     signon.cpp

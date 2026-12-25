@@ -1,12 +1,12 @@
 <img src="dist/icon.png" alt="" width="64">
 
-# Wolfenstein 3D Classic Redux 1.0.0
+# Wolfenstein 3D Classic Redux 1.1.0
 
 By [wierucha](https://github.com/wierucha)
 
 Unofficial native Windows port of Wolfenstein 3D. It plays like the original and only adds comfort. The Steam version starts from the Steam library as always, any other copy of the game works as well.
 
-The game itself is not included. Supported are the full versions 1.1 to 1.4 and the shareware versions 1.0 to 1.4. Spear of Destiny is not supported yet: uninstall the port to play it in Steam.
+The game itself is not included. Supported are the full versions 1.1 to 1.4, the shareware versions 1.0 to 1.4 and the [prototypes](#prototypes). Spear of Destiny is not supported yet: uninstall the port to play it in Steam.
 
 ## Install
 
@@ -29,7 +29,16 @@ Without the installer: for Steam, copy the `DOSBox` folder from the zip into `st
 - The installer can import the saved games of the DOS version
 - Smooth motion on any screen, can be switched off
 - Four levels of detail, from the big pixels of 1992 to a sharp picture, original 4:3 or widescreen
-- Original sound effects and AdLib music
+- Original sound effects and AdLib music, with volume sliders
+- Fixes for bugs of the original
+
+Optional, under Settings in the menu:
+
+- Map of the places you have seen (Tab or right stick)
+- Counter of kills, secrets and treasure
+- Easier pickups
+- Wall bump sound on or off
+- One sound at a time, like in 1992
 
 | Xbox | PlayStation | Action |
 | --- | --- | --- |
@@ -41,6 +50,20 @@ Without the installer: for Steam, copy the `DOSBox` folder from the zip into `st
 | Start / Back | Options / touchpad | Menu / pause |
 | LB / RB in the menu | L1 / R1 in the menu | Quick load / quick save |
 | X / Y in the save list | Square / Triangle in the save list | Delete / rename |
+
+## Prototypes
+
+Put `wolf3dport.exe` into the folder of the prototype and start it. Each one has its own rules, levels, sounds and screens:
+
+- Wolfenstein 3D of March 12, March 14, April 13, April 16, May 14 and May 30, 1992
+- Rise of the Triad of September 1993, still inside Wolfenstein 3D, with textured floors and ceilings
+
+| Key in the Rise of the Triad prototype | Action |
+| --- | --- |
+| Tab+W | Go to a map: 1 to 10, or 61 to 66 (61 is empty) |
+| C / F | Next ceiling / floor texture |
+| 7 / 8 / 9 / 0 | Textures on both / floor / ceiling / none |
+| M / L | Add a guard / dog |
 
 ## Build
 

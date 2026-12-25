@@ -1,3 +1,33 @@
+# Wolfenstein 3D Classic Redux 1.1.0 (2026-12-25)
+
+## New
+
+- Added a Settings menu with Display, Volume and Gameplay.
+- Added a map of the places the player has seen, on Tab or the right stick. Off by default.
+- Added a counter of kills, secrets and treasure. Off by default.
+- Added volume sliders for effects and music.
+- Added switches for the wall bump sound, for easier pickups and for one digitized sound at a time.
+- The startup screen comes from the program of the original game, if it is there.
+- "Read This!" is in the main menu of all versions that have the text.
+
+## Prototypes
+
+- Added the prototypes of March 12, March 14, April 13, April 16 and May 14, 1992, with their own rules, levels, sounds and screens. The demos recorded with the one of April 13 play to the end like in the original.
+- Added the Rise of the Triad prototype of September 1993, with its textured floors and ceilings and its keys.
+- Added the data of the source license.
+- The installer accepts the prototypes.
+
+## Accuracy
+
+- Movement, enemies and shots were compared with the original source again, and differences removed.
+- Items are only taken like in the original, unless Easier Pickups is on. Version 1.0.0 always made it easier.
+
+## Fixes
+
+- The texts at the end of the episodes show the right pictures.
+- Bug of the original: the kill ratio can reach 100% on the floor with the ghosts.
+- Bug of the original: the flames of the fake Hitler are not slower on a fast computer.
+
 # Wolfenstein 3D Classic Redux 1.0.0 (2026-12-24)
 
 First release, modified from Intenseflow 2026.12.14.
