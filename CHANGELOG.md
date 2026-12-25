@@ -20,6 +20,8 @@
 
 - The directional pad opens the map and shows or hides the counter, if they are on in the settings. In the prototypes it changes the level, and in the one of Rise of the Triad the textures too. Weapons are on LB and RB only.
 - Walls stand out more on the map.
+- The map no longer shows walls and floor behind closed doors.
+- Quick saving and loading shows the disk of the original.
 - The settings look like the original menus, and explain what each option does when it is on and off.
 - Fixed a crash when the Gameplay settings were opened with a controller.
 
