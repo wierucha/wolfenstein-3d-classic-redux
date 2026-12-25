@@ -55,6 +55,8 @@ Optional, under Settings in the menu:
 | LB / RB in the menu | L1 / R1 in the menu | Quick load / quick save |
 | X / Y in the save list | Square / Triangle in the save list | Delete / rename |
 
+A PS3 controller works with vibration through [DsHidMini](https://github.com/nefarius/DsHidMini), and [BthPS3](https://github.com/nefarius/BthPS3) for Bluetooth. Set DsHidMini to SXS mode, so that Steam sees a PS3 controller and the game shows the PlayStation buttons.
+
 ## Prototypes
 
 Put `wolf3dport.exe` into the folder of the prototype and start it. Each one has its own rules, levels, sounds and screens:
