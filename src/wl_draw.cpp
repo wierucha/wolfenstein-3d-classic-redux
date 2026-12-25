@@ -1,6 +1,7 @@
 // WL_DRAW.C
 
 #include "wl_def.h"
+#include "port.h"
 #include "smooth.h"
 #include <math.h>
 
@@ -227,7 +228,7 @@ boolean TransformTile (int tx, int ty, short *dispx, short *dispheight)
     {
         *dispheight = 0;
         // The original does not pick up what is this close, its demos depend on that.
-        if (demoplayback || demorecord)
+        if (demoplayback || demorecord || !port_easypickups)
             return false;
     }
     else
@@ -643,7 +644,10 @@ static const byte spearceiling[]=
 void VGAClearScreen (void)
 {
     const byte *const vgaCeiling = gamelayout->spear ? spearceiling : wolfceiling;
-    byte ceiling=vgaCeiling[gamestate.episode*10+mapon];
+    byte ceiling=vgaCeiling[(gamestate.episode%6)*10+mapon], floor=0x19;
+
+    if (PROTO)
+        Proto_Colors (&ceiling, &floor);
 
     int y;
     byte *ptr = vbuf;
@@ -651,12 +655,12 @@ void VGAClearScreen (void)
     for(y = 0; y < viewheight / 2; y++, ptr += vbufPitch)
         memset(ptr, shadetable[GetShade((viewheight / 2 - y) << 3)][ceiling], viewwidth);
     for(; y < viewheight; y++, ptr += vbufPitch)
-        memset(ptr, shadetable[GetShade((y - viewheight / 2) << 3)][0x19], viewwidth);
+        memset(ptr, shadetable[GetShade((y - viewheight / 2) << 3)][floor], viewwidth);
 #else
     for(y = 0; y < viewheight / 2; y++, ptr += vbufPitch)
         memset(ptr, ceiling, viewwidth);
     for(; y < viewheight; y++, ptr += vbufPitch)
-        memset(ptr, 0x19, viewwidth);
+        memset(ptr, floor, viewwidth);
 #endif
 }
 
@@ -1591,7 +1595,7 @@ void    ThreeDRefresh (void)
 //
     memset(spotvis,0,maparea);
     // The original misses items directly below the player at times, its demos depend on that.
-    if (!demoplayback && !demorecord)
+    if (port_easypickups && !demoplayback && !demorecord)
         spotvis[player->tilex][player->tiley] = 1;   // Detect all sprites over player fix
 
     vbuf = VL_LockSurface(screenBuffer);
@@ -1625,6 +1629,9 @@ void    ThreeDRefresh (void)
     DrawFloorAndCeiling(vbuf, vbufPitch, min_wallheight);
 #endif
 
+    if (ROTT)
+        Rott_DrawPlanes (vbuf, vbufPitch);
+
 //
 // draw all the scaled images
 //
@@ -1648,6 +1655,10 @@ void    ThreeDRefresh (void)
 
     VL_UnlockSurface(screenBuffer);
     vbuf = NULL;
+
+    Map_Look ();
+    if (port_counter)
+        DrawCounter ();
 
 //
 // show screen and time last cycle

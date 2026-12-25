@@ -93,7 +93,8 @@ static const char afilename[] = "audiot.";
 
 void CA_CannotOpen(const char *string);
 
-static int32_t  grstarts[NUMCHUNKS + 1];
+#define MAXFILECHUNKS 640               // the early builds have hundreds of unused tiles
+static int32_t  grstarts[MAXFILECHUNKS + 1];
 static int32_t* audiostarts; // array of offsets in audio / audiot
 
 #ifdef GRHEADERLINKED
@@ -121,6 +122,15 @@ static int32_t GRFILEPOS(const size_t idx)
 static int physical_gr_chunk(const int chunk)
 {
     return gamelayout->gfxmap[chunk];
+}
+
+// The other way round, for the picture numbers in the texts.
+int CA_LogicalGrChunk(const int physical)
+{
+    for (int i = STARTPICS; i < NUMCHUNKS; i++)
+        if (gamelayout->gfxmap[i] == physical)
+            return i;
+    return physical;
 }
 
 // Maps a logical audio chunk to its position in AUDIOT, or -1 if this version lacks it.
@@ -513,7 +523,7 @@ void CAL_SetupGrFile (void)
             fname, gamelayout->name, headersize / 3, expectedsize);
     free(fname);
 
-    byte data[(NUMCHUNKS + 1) * 3];
+    byte data[(MAXFILECHUNKS + 1) * 3];
     if (read(handle, data, numoffsets * 3) < 0)
     {
         close(handle);
@@ -619,6 +629,29 @@ void CAL_SetupMapFile (void)
     fname = DataFilePath("gamemaps.", extension);
 
     maphandle = open(fname, O_RDONLY | O_BINARY);
+
+    // The sets from the developers have both files, but the offsets fit only one of them.
+    if (maphandle != -1)
+    {
+        maptype first;
+
+        memset (&first, 0, sizeof(first));
+        lseek (maphandle, tinf->headeroffsets[0], SEEK_SET);
+        if (read (maphandle, &first, sizeof(first)) < (int) sizeof(first)
+            || first.width != MAPSIZE || first.height != MAPSIZE)
+        {
+            char *const tempname = DataFilePath("maptemp.", extension);
+            const int temp = open(tempname, O_RDONLY | O_BINARY);
+
+            free (tempname);
+            if (temp != -1)
+            {
+                close (temp);
+                close (maphandle);
+                maphandle = -1;
+            }
+        }
+    }
     carmacized = maphandle != -1;
 
     if (!carmacized)

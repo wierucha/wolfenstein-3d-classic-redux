@@ -15,6 +15,13 @@ int port_rumble = 100;
 int port_sticks = STICKS_MODERN;
 int port_smooth = 1;
 int port_widescreen = 0;
+int port_map = 0;
+int port_counter = 0;
+int port_easypickups = 0;
+int port_onesound = 0;
+int port_bumpsound = 1;
+int port_soundvolume = 100;
+int port_musicvolume = 100;
 
 #define SETTINGSFILE "wolf3d.ini"
 
@@ -43,7 +50,23 @@ static const char defaultsettings[] =
     "rumble=100\r\n"
     "\r\n"
     "; 0 = move left, turn right, 1 = swapped, 2 = move and turn on the left stick\r\n"
-    "sticks=0\r\n";
+    "sticks=0\r\n"
+    "\r\n"
+    "; Volume 0-100\r\n"
+    "soundvolume=100\r\n"
+    "musicvolume=100\r\n"
+    "\r\n"
+    "; 0 = no sound when walking into a wall\r\n"
+    "bumpsound=1\r\n"
+    "\r\n"
+    "; 1 = only one digitized sound at a time, like in 1992\r\n"
+    "onesound=0\r\n"
+    "\r\n"
+    "; Not in the original, 1 = on: map with Tab or the right stick, counter of kills, secrets and treasure,\r\n"
+    "; easier pickups\r\n"
+    "map=0\r\n"
+    "counter=0\r\n"
+    "easypickups=0\r\n";
 
 static int clampint (int value, int low, int high)
 {
@@ -70,6 +93,20 @@ static void applysetting (const char *key, const char *value)
         port_smooth = atoi(value) != 0;
     else if (!SDL_strcasecmp(key, "widescreen"))
         port_widescreen = atoi(value) != 0;
+    else if (!SDL_strcasecmp(key, "map"))
+        port_map = atoi(value) != 0;
+    else if (!SDL_strcasecmp(key, "counter"))
+        port_counter = atoi(value) != 0;
+    else if (!SDL_strcasecmp(key, "easypickups"))
+        port_easypickups = atoi(value) != 0;
+    else if (!SDL_strcasecmp(key, "onesound"))
+        port_onesound = atoi(value) != 0;
+    else if (!SDL_strcasecmp(key, "bumpsound"))
+        port_bumpsound = atoi(value) != 0;
+    else if (!SDL_strcasecmp(key, "soundvolume"))
+        port_soundvolume = clampint(atoi(value), 0, 100);
+    else if (!SDL_strcasecmp(key, "musicvolume"))
+        port_musicvolume = clampint(atoi(value), 0, 100);
 }
 
 static void settingspath (char *path, size_t size)

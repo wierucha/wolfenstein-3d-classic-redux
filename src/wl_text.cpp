@@ -1,6 +1,7 @@
 // WL_TEXT.C
 
 #include "wl_def.h"
+#include <sys/stat.h>
 
 /*
 =============================================================================
@@ -25,15 +26,15 @@ TEXT FORMATTING COMMANDS
 */
 
 
-#define BACKCOLOR       0x11
+#define BACKCOLOR       (PROTO ? 4 : 0x11)
 
 
 #define WORDLIMIT       80
 #define FONTHEIGHT      10
-#define TOPMARGIN       16
-#define BOTTOMMARGIN    32
-#define LEFTMARGIN      16
-#define RIGHTMARGIN     16
+#define TOPMARGIN       (PROTO ? 10 : 16)
+#define BOTTOMMARGIN    (PROTO ? 10 : 32)
+#define LEFTMARGIN      (PROTO ? 10 : 16)
+#define RIGHTMARGIN     (PROTO ? 10 : 16)
 #define PICMARGIN       8
 #define TEXTROWS        ((200-TOPMARGIN-BOTTOMMARGIN)/FONTHEIGHT)
 #define SPACEWIDTH      7
@@ -51,8 +52,8 @@ TEXT FORMATTING COMMANDS
 static int pagenum;
 static int numpages;
 
-static unsigned leftmargin[TEXTROWS];
-static unsigned rightmargin[TEXTROWS];
+static unsigned leftmargin[20];
+static unsigned rightmargin[20];
 static char*    text;
 static unsigned rowon;
 
@@ -131,7 +132,7 @@ void ParsePicCommand (void)
 {
     picy=ParseNumber();
     picx=ParseNumber();
-    picnum=ParseNumber();
+    picnum=CA_LogicalGrChunk(ParseNumber());
     RipToEOL ();
 }
 
@@ -140,7 +141,7 @@ void ParseTimedCommand (void)
 {
     picy=ParseNumber();
     picx=ParseNumber();
-    picnum=ParseNumber();
+    picnum=CA_LogicalGrChunk(ParseNumber());
     picdelay=ParseNumber();
     RipToEOL ();
 }
@@ -217,6 +218,12 @@ void HandleCommand (void)
             else if (i>='A' && i<='F')
                 fontcolor = i-'A'+10;
 
+            if (PROTO)
+            {
+                fontcolor ^= BACKCOLOR;
+                text++;
+                break;
+            }
             fontcolor *= 16;
             i = toupper(*++text);
             if (i>='0' && i<='9')
@@ -416,7 +423,7 @@ void PageLayout (boolean shownumber)
 
     oldfontcolor = fontcolor;
 
-    fontcolor = 0;
+    fontcolor = PROTO ? 0x0a : 0;
 
     //
     // clear the screen
@@ -482,6 +489,12 @@ void PageLayout (boolean shownumber)
         px = 213;
         py = 183;
         fontcolor = 0x4f;                          //12^BACKCOLOR;
+        if (PROTO)
+        {
+            px = 218;
+            py = 186;
+            fontcolor = 8;
+        }
 
         VWB_DrawPropString (str);
     }
@@ -675,10 +688,8 @@ void ShowArticle (char *article)
 
 #ifdef ARTSEXTERN
 int     endextern = T_ENDART1;
-int     helpextern = T_HELPART;
 #endif
-char helpfilename[13] = "HELPART.",
-    endfilename[13] = "ENDART1.";
+char endfilename[13] = "ENDART1.";
 
 /*
 =================
@@ -687,36 +698,56 @@ char helpfilename[13] = "HELPART.",
 =
 =================
 */
+
+// The early builds have their texts in files of their own.
+static boolean ShowTextFile (const char *name)
+{
+    char *const path = DataFilePath (name, extension);
+    memptr file;
+    boolean ok = false;
+
+    if (CA_LoadFile (path, &file))
+    {
+        struct stat info;
+        const size_t size = stat (path, &info) ? 0 : (size_t) info.st_size;
+        char *const article = (char *) calloc (1, size + 32000);        // the viewer looks far ahead
+
+        CHECKMALLOCRESULT(article);
+        memcpy (article, file, size);
+        free (file);
+        ShowArticle (article);
+        free (article);
+        ok = true;
+    }
+    free (path);
+    return ok;
+}
+
+bool HaveHelpText (void)
+{
+    return !gamelayout->spear && !gamelayout->goodtimes && (PROTO || gamelayout->gfxmap[T_HELPART] != -1);
+}
+
 void HelpScreens (void)
 {
-#ifdef ARTSEXTERN
-    int     artnum;
-#endif
-    char    *text;
-#ifndef ARTSEXTERN
-    memptr  layout;
-#endif
+    if (PROTO)
+    {
+        if (!ShowTextFile ("helpart."))
+            return;
+    }
+    else
+    {
+        CA_CacheGrChunk (T_HELPART);
+        ShowArticle ((char *) grsegs[T_HELPART]);
+        UNCACHEGRCHUNK (T_HELPART);
+    }
+    MenuFadeOut ();
+}
 
-#ifdef ARTSEXTERN
-    artnum = helpextern;
-    CA_CacheGrChunk (artnum);
-    text = (char *)grsegs[artnum];
-#else
-    CA_LoadFile (helpfilename,&layout);
-    text = (char *)layout;
-#endif
-
-    ShowArticle (text);
-
-#ifdef ARTSEXTERN
-    UNCACHEGRCHUNK(artnum);
-#else
-    free(layout);
-#endif
-
-    VW_FadeOut();
-
-    FreeMusic ();
+void OrderingInfo (void)
+{
+    if (ShowTextFile ("orderart."))
+        MenuFadeOut ();
 }
 
 //
@@ -735,7 +766,7 @@ void EndText (void)
     ClearMemory ();
 
 #ifdef ARTSEXTERN
-    artnum = endextern+gamestate.episode;
+    artnum = endextern+gamestate.episode%6;
     CA_CacheGrChunk (artnum);
     text = (char *)grsegs[artnum];
 #else

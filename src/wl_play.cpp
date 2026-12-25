@@ -33,7 +33,7 @@ exit_t playstate;
 static musicnames lastmusicchunk = (musicnames) 0;
 
 #ifdef DEBUGKEYS
-static int DebugOk;
+int DebugOk;
 #endif
 
 objtype objlist[MAXACTORS];
@@ -422,7 +422,11 @@ void PollControls (void)
     {
         // wait up to DEMOTICS Wolf tics
         uint32_t curtime = SDL_GetTicks();
-        lasttimecount += DEMOTICS;
+
+        // The early demos have the length of every frame in them.
+        const int demotics = PROTO && demoplayback ? demoptr[3] : DEMOTICS;
+
+        lasttimecount += demotics;
         int32_t timediff = (lasttimecount * 100) / 7 - curtime;
         if(timediff > 0)
             SDL_Delay(timediff);
@@ -430,7 +434,7 @@ void PollControls (void)
         if(timediff < -2 * DEMOTICS)       // more than 2-times DEMOTICS behind?
             lasttimecount = (curtime * 7) / 100;    // yes, set to current timecount
 
-        tics = DEMOTICS;
+        tics = demotics;
     }
     else
         CalcTics ();
@@ -455,8 +459,10 @@ void PollControls (void)
 
         controlx = *demoptr++;
         controly = *demoptr++;
+        if (PROTO)
+            demoptr++;
 
-        if (demoptr == lastdemoptr)
+        if (demoptr >= lastdemoptr)
             playstate = ex_completed;   // demo is done
 
         controlx *= (int) tics;
@@ -608,7 +614,7 @@ void CheckKeys (void)
     //
     // SECRET CHEAT CODE: 'MLI'
     //
-    if (Keyboard[sc_M] && Keyboard[sc_L] && Keyboard[sc_I])
+    if (Keyboard[sc_M] && Keyboard[sc_L] && Keyboard[sc_I] && !PROTO)
     {
         gamestate.health = 100;
         gamestate.ammo = 99;
@@ -660,7 +666,7 @@ void CheckKeys (void)
     //
     // TRYING THE KEEN CHEAT CODE!
     //
-    if (Keyboard[sc_B] && Keyboard[sc_A] && Keyboard[sc_T])
+    if (Keyboard[sc_B] && Keyboard[sc_A] && Keyboard[sc_T] && !PROTO)
     {
         ClearMemory ();
         CA_CacheGrChunk (STARTFONT + 1);
@@ -692,6 +698,15 @@ void CheckKeys (void)
         Paused = false;
         ContinueMusic(lastoffs);
         lasttimecount = GetTimeCount();
+        return;
+    }
+
+    if (ROTT && !Keyboard[sc_Tab])
+        Rott_CheckKeys ();
+
+    if (Map_KeyPressed ())
+    {
+        Map_Show ();
         return;
     }
 
@@ -934,14 +949,14 @@ int StopMusic (void)
 void StartMusic ()
 {
     SD_MusicOff ();
-    lastmusicchunk = (musicnames) songs[gamestate.mapon + gamestate.episode * 10];
+    lastmusicchunk = (musicnames) (PROTO ? Proto_Song () : songs[gamestate.mapon + gamestate.episode % 6 * 10]);
     SD_StartMusic(STARTMUSIC + lastmusicchunk);
 }
 
 void ContinueMusic (int offs)
 {
     SD_MusicOff ();
-    lastmusicchunk = (musicnames) songs[gamestate.mapon + gamestate.episode * 10];
+    lastmusicchunk = (musicnames) (PROTO ? Proto_Song () : songs[gamestate.mapon + gamestate.episode % 6 * 10]);
     SD_ContinueMusic(STARTMUSIC + lastmusicchunk, offs);
 }
 

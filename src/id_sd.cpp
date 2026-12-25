@@ -28,6 +28,7 @@
 //
 
 #include "wl_def.h"
+#include "port.h"
 #include "opl3.h"
 
 #define ORIGSAMPLERATE 7042
@@ -110,9 +111,11 @@ static  int                     sqHackLen;
 static  int                     sqHackSeqLen;
 static  longword                sqHackTime;
 
-opl3_chip oplChip;
+opl3_chip oplChip;                      // music
+static opl3_chip effectChip;            // AdLib sound effects, on their own for the volume
 
-#define alOut(n,b) OPL3_WriteRegBuffered(&oplChip, n, b)
+#define alOut(n,b) OPL3_WriteRegBuffered(&effectChip, n, b)
+#define alMusicOut(n,b) OPL3_WriteRegBuffered(&oplChip, n, b)
 
 static void SDL_SoundFinished(void)
 {
@@ -156,8 +159,14 @@ SDL_ShutPC(void)
         pcSound = 0;
 }
 
+// Loudness is not proportional to the amplitude, the square feels even.
+static inline int VolumeGain(int percent)
+{
+    return percent * percent;           // of 10000
+}
+
 // Adapted from Chocolate Doom (chocolate-doom/pcsound/pcsound_sdl.c)
-#define SQUARE_WAVE_AMP 0x2000
+#define SQUARE_WAVE_AMP (0x2000 * VolumeGain(port_soundvolume) / 10000)
 
 static void SDL_PCMixCallback(void *udata, Uint8 *stream, int len)
 {
@@ -362,6 +371,9 @@ void SD_PrepareSound(int which)
     int page = DigiList[which].startpage;
     int size = DigiList[which].length;
 
+    if(size == 0)
+        return;
+
     byte *origsamples = PM_GetSound(page);
     if(origsamples + size >= PM_GetEnd())
         Quit("SD_PrepareSound(%i): Sound reaches out of page file!\n", which);
@@ -484,6 +496,13 @@ SDL_SetupDigi(void)
 
         // Don't include padding of sound info page, if padding was added
         if(lastPage == ChunksInFile - 1 && PMSoundInfoPagePadded) size--;
+
+        // The first three episodes do not have the sounds of the others.
+        if(size <= 0)
+        {
+            DigiList[i].length = 0;
+            continue;
+        }
 
         // Patch lower 16-bit of size with size from sound info page.
         // The original VSWAP contains padding which is included in the page size,
@@ -737,6 +756,27 @@ longword curAlLengthLeft = 0;
 int soundTimeCounter = 5;
 int samplesPerMusicTick;
 
+static void GenerateAdLib(int16_t *out, int frames)
+{
+    const int music = VolumeGain(port_musicvolume), effects = VolumeGain(port_soundvolume);
+    int16_t buf[2 * 256];
+
+    while (frames > 0)
+    {
+        const int n = SDL_min(frames, 256);
+
+        OPL3_GenerateStream(&oplChip, out, n);
+        OPL3_GenerateStream(&effectChip, buf, n);
+        for (int i = 0; i < 2 * n; i++)
+        {
+            const int sample = (out[i] * music + buf[i] * effects) / 10000;
+            out[i] = SDL_clamp(sample, SDL_MIN_SINT16, SDL_MAX_SINT16);
+        }
+        out += 2 * n;
+        frames -= n;
+    }
+}
+
 void SDL_IMFMusicPlayer(void *udata, Uint8 *stream, int len)
 {
     int stereolen = len>>1;
@@ -749,13 +789,13 @@ void SDL_IMFMusicPlayer(void *udata, Uint8 *stream, int len)
         {
             if(numreadysamples<sampleslen)
             {
-                OPL3_GenerateStream(&oplChip, stream16, numreadysamples);
+                GenerateAdLib(stream16, numreadysamples);
                 stream16 += numreadysamples*2;
                 sampleslen -= numreadysamples;
             }
             else
             {
-                OPL3_GenerateStream(&oplChip, stream16, sampleslen);
+                GenerateAdLib(stream16, sampleslen);
                 numreadysamples -= sampleslen;
                 return;
             }
@@ -793,7 +833,7 @@ void SDL_IMFMusicPlayer(void *udata, Uint8 *stream, int len)
             {
                 if(sqHackTime > alTimeCount) break;
                 sqHackTime = alTimeCount + *(sqHackPtr+1);
-                alOut(*(byte *) sqHackPtr, *(((byte *) sqHackPtr)+1));
+                alMusicOut(*(byte *) sqHackPtr, *(((byte *) sqHackPtr)+1));
                 sqHackPtr += 2;
                 sqHackLen -= 4;
             }
@@ -825,13 +865,15 @@ static void MixDigiChannels(Sint16 *const out, const int frames)
             continue;
 
         const Sint16 *const src = (const Sint16 *)(void *)(ch->chunk->abuf + ch->offset);
+        const int gain = VolumeGain(port_soundvolume);
+        const int left = ch->left * gain / 10000, right = ch->right * gain / 10000;
         const int remaining = (ch->chunk->alen - ch->offset) / 4;
         const int n = remaining < frames ? remaining : frames;
 
         for (int j = 0; j < n; j++)
         {
-            const int l = out[2 * j] + src[2 * j] * ch->left / PAN_MAX;
-            const int r = out[2 * j + 1] + src[2 * j + 1] * ch->right / PAN_MAX;
+            const int l = out[2 * j] + src[2 * j] * left / PAN_MAX;
+            const int r = out[2 * j + 1] + src[2 * j + 1] * right / PAN_MAX;
             out[2 * j] = SDL_clamp(l, SDL_MIN_SINT16, SDL_MAX_SINT16);
             out[2 * j + 1] = SDL_clamp(r, SDL_MIN_SINT16, SDL_MAX_SINT16);
         }
@@ -939,6 +981,7 @@ SD_Startup(void)
     samplesPerMusicTick = param_samplerate / 700;    // SDL_t0FastAsmService played at 700Hz
 
     OPL3_Reset(&oplChip, param_samplerate);
+    OPL3_Reset(&effectChip, param_samplerate);
 
     AdLibPresent = true;
     SoundBlasterPresent = true;
@@ -1053,10 +1096,20 @@ SD_PlaySound(soundnames sound)
         }
         else
         {
-#ifdef NOTYET
-            if (s->priority < DigiPriority)
-                return(false);
-#endif
+            if (port_onesound)
+            {
+                boolean playing = false;
+
+                SDL_LockMutex(audioMutex);
+                for (int i = 0; i < NUM_DIGI_CHANNELS; i++)
+                    playing |= digichannels[i].chunk != NULL;
+                const boolean refused = playing && s->priority < DigiPriority;
+                for (int i = 0; i < NUM_DIGI_CHANNELS && !refused; i++)
+                    HaltDigiChannel(i);
+                SDL_UnlockMutex(audioMutex);
+                if (refused)
+                    return 0;
+            }
 
             int channel = SD_PlayDigitized(DigiMap[sound], lp, rp);
             SoundPositioned = ispos;
@@ -1192,9 +1245,9 @@ SD_MusicOff(void)
     switch (MusicMode)
     {
         case smm_AdLib:
-            alOut(alEffects, 0);
+            alMusicOut(alEffects, 0);
             for (i = 0;i < sqMaxTracks;i++)
-                alOut(alFreqH + i + 1, 0);
+                alMusicOut(alFreqH + i + 1, 0);
             break;
         default:
             break;
@@ -1264,7 +1317,7 @@ SD_ContinueMusic(int chunk, int startoffs)
             if(reg >= 0xb1 && reg <= 0xb8) val &= 0xdf;           // disable play note flag
             else if(reg == 0xbd) val &= 0xe0;                     // disable drum flags
 
-            alOut(reg,val);
+            alMusicOut(reg,val);
             sqHackPtr += 2;
             sqHackLen -= 4;
         }

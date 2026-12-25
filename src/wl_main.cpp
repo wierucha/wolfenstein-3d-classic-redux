@@ -338,7 +338,7 @@ void NewGame (int difficulty,int episode)
     gamestate.health = 100;
     gamestate.ammo = STARTAMMO;
     gamestate.lives = 3;
-    gamestate.nextextra = EXTRAPOINTS;
+    gamestate.nextextra = PROTOMARCH ? 10000 : EXTRAPOINTS;
     gamestate.episode=episode;
 
     startgame = true;
@@ -515,6 +515,7 @@ boolean SaveTheGame(FILE *file,int x,int y)
     fwrite (&checksum,sizeof(checksum),1,file);
 
     fwrite (&lastgamemusicoffset,sizeof(lastgamemusicoffset),1,file);
+    Map_Save (file);
 
     return(true);
 }
@@ -675,6 +676,7 @@ boolean LoadTheGame(FILE *file,int x,int y)
 
     fread2 (&lastgamemusicoffset,sizeof(lastgamemusicoffset),1,file);
     if(lastgamemusicoffset<0) lastgamemusicoffset=0;
+    Map_Load (file);
 #undef fread2
 
 
@@ -896,6 +898,8 @@ void SignonScreen (void)                        // VGA version
 
     VL_SetVGAPlaneMode ();
 
+    if (!gamelayout->spear)
+        LoadSignon (signon);
     VL_MungePic (signon,320,200);
     VL_MemToScreen (signon,320,200,0,0);
 }
@@ -1100,6 +1104,8 @@ void InitDigiMap (void)
             initdigimap (spearfulldigimap);
         }
     }
+    else if (PROTO)
+        initdigimap (Proto_DigiMap ());
     else
     {
         initdigimap (wolfdigimap);
@@ -1523,9 +1529,14 @@ void Quit (const char *errorStr, ...)
 */
 
 
+extern int DebugOk;
+
 static void DemoLoop()
 {
     int LastDemo = 0;
+
+    if (ROTT)
+        DebugOk = 1;            // the debugging keys are always on
 
 //
 // check for launch from ted
@@ -1558,16 +1569,22 @@ static void DemoLoop()
 if (!param_demotest)
 {
 
-    StartCPMusic(INTROSONG);
+    if ((PROTO > PROTO_MAR14 || ROTT) && !param_nowait)
+        Proto_Attention ();
+    if (PROTO != PROTO_MAR12)
+        StartCPMusic(INTROSONG);
 
-    if (!param_nowait)
+    if (!param_nowait && PROTO != PROTO_MAR12)
         PG13 ();
 
 }
 
     while (1)
     {
-        while (!param_nowait)
+        if (PROTO && !param_nowait)
+            Proto_TitleLoop ();
+
+        while (!param_nowait && !PROTO)
         {
 //
 // title page

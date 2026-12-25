@@ -667,7 +667,9 @@ again:
     {
         CenterWindow(26,3);
         PrintY+=6;
-        if (!gamelayout->spear)
+        if (ROTT)
+            US_Print("  Which level(1-10,61-66): ");
+        else if (!gamelayout->spear)
             US_Print("  Warp to which level(1-10): ");
         else
             US_Print("  Warp to which level(1-21): ");
@@ -676,7 +678,13 @@ again:
         if (!esc)
         {
             level = atoi (str);
-            if (level>0 && level<(gamelayout->spear ? 22 : 11))
+            if (ROTT && level > 60 && level <= 60 + ROTTLEVELS)
+            {
+                gamestate.episode = 6;
+                gamestate.mapon = level-61;
+                playstate = ex_warped;
+            }
+            else if (level>0 && level<(gamelayout->spear ? 22 : gamestate.episode == 6 ? 1 + ROTTLEVELS : 11))
             {
                 gamestate.mapon = level-1;
                 playstate = ex_warped;

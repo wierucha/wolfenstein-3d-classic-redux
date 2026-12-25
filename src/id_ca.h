@@ -3,7 +3,7 @@
 
 //===========================================================================
 
-#define NUMMAPS         60
+#define NUMMAPS         66              // six more than the game has, for the Rise of the Triad prototype
 #ifdef USE_FLOORCEILINGTEX
     #define MAPPLANES       3
 #else
@@ -38,6 +38,7 @@ extern  char  audioext[5];
 //===========================================================================
 
 boolean CA_LoadFile (const char *filename, memptr *ptr);
+int     CA_LogicalGrChunk (int physical);
 boolean CA_WriteFile (const char *filename, void *ptr, int32_t length);
 
 int32_t CA_RLEWCompress (word *source, int32_t length, word *dest, word rlewtag);

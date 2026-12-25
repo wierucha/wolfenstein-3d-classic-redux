@@ -503,3 +503,20 @@ statetype states[numstates] = {
 	{false,SPR_BJ_JUMP4,300,NULL,(statefunc)T_BJDone,s_bjjump4},	// s_bjjump4
 	{false,0,0,NULL,NULL,s_null},	// s_deathcam
 };
+
+// The prototype of May 14, 1992: Schabbs dies slower and shouts again in the death cam, Hitler walks slower.
+// Taken from the state table of its program, everything else is like in version 1.1.
+void SetMay92States (void)
+{
+	static const struct { statenum_t state; short tictime; } times[] = {
+		{s_schabbdeathcam, 60}, {s_schabbdie1, 60},
+		{s_hitlerchase1, 10}, {s_hitlerchase1s, 6}, {s_hitlerchase2, 8},
+		{s_hitlerchase3, 10}, {s_hitlerchase3s, 6}, {s_hitlerchase4, 8},
+		{s_hitlerdie1, 10}
+	};
+
+	for (const auto &t : times)
+		states[t.state].tictime = t.tictime;
+	states[s_schabbdeathcam].action = (statefunc)A_DeathScream;
+	states[s_hitlerdeathcam].action = (statefunc)A_DeathScream;
+}

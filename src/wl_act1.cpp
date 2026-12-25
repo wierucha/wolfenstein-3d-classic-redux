@@ -830,6 +830,20 @@ void PushWall (int checkx, int checky, int dir)
 {
     int oldtile, dx, dy;
 
+    // The first secret doors disappeared at once.
+    if (PROTOMARCH)
+    {
+        if (tilemap[checkx][checky] == 0 || tilemap[checkx][checky] >= AREATILE)
+            return;
+        *(mapsegs[0]+(checky<<mapshift)+checkx) = player->areanumber+AREATILE;
+        *(mapsegs[1]+(checky<<mapshift)+checkx) = 0;
+        tilemap[checkx][checky] = 0;
+        actorat[checkx][checky] = NULL;
+        gamestate.secretcount++;
+        SD_PlaySound (PROTO == PROTO_MAR12 ? OPENDOORSND : SHOOTDOORSND);
+        return;
+    }
+
     if (pwallstate)
         return;
 

@@ -1,6 +1,7 @@
 // WL_AGENT.C
 
 #include "wl_def.h"
+#include "port.h"
 
 /*
 =============================================================================
@@ -535,7 +536,7 @@ void GiveExtraMan (void)
     if (gamestate.lives<9)
         gamestate.lives++;
     DrawLives ();
-    SD_PlaySound (BONUS1UPSND);
+    SD_PlaySound (PROTOMARCH ? HEALTH1SND : BONUS1UPSND);
 }
 
 //===========================================================================
@@ -567,7 +568,7 @@ void GivePoints (int32_t points)
     gamestate.score += points;
     while (gamestate.score >= gamestate.nextextra)
     {
-        gamestate.nextextra += EXTRAPOINTS;
+        gamestate.nextextra += PROTOMARCH ? 10000 : EXTRAPOINTS;
         GiveExtraMan ();
     }
     DrawScore ();
@@ -770,11 +771,16 @@ void GetBonus (statobj_t *check)
             break;
 
         case    bo_machinegun:
-            SD_PlaySound (GETMACHINESND);
+            SD_PlaySound (PROTOMARCH ? GETGATLINGSND : GETMACHINESND);
             GiveWeapon (wp_machinegun);
             break;
         case    bo_chaingun:
-            SD_PlaySound (GETGATLINGSND);
+            SD_PlaySound (PROTOMARCH ? GETMACHINESND : GETGATLINGSND);
+            if (PROTO && PROTO < PROTO_APR16)
+            {
+                GiveWeapon (wp_chaingun);
+                break;
+            }
             facetimes = 38;
             GiveWeapon (wp_chaingun);
 
@@ -811,7 +817,7 @@ void GetBonus (statobj_t *check)
             if (gamestate.health >10)
                 return;
 
-            SD_PlaySound (SLURPIESND);
+            SD_PlaySound (PROTO ? HEALTH1SND : SLURPIESND);
             HealSelf (1);
             break;
 
@@ -849,8 +855,6 @@ boolean TryMove (objtype *ob)
     xh = (ob->x+PLAYERSIZE) >>TILESHIFT;
     yh = (ob->y+PLAYERSIZE) >>TILESHIFT;
 
-#define PUSHWALLMINDIST PLAYERSIZE
-
     //
     // check for solid walls
     //
@@ -860,31 +864,7 @@ boolean TryMove (objtype *ob)
         {
             check = actorat[x][y];
             if (check && !ISPOINTER(check))
-            {
-                if(tilemap[x][y]==64 && x==pwallx && y==pwally)   // back of moving pushwall?
-                {
-                    switch(pwalldir)
-                    {
-                        case di_north:
-                            if(ob->y-PUSHWALLMINDIST<=(pwally<<TILESHIFT)+((63-pwallpos)<<10))
-                                return false;
-                            break;
-                        case di_west:
-                            if(ob->x-PUSHWALLMINDIST<=(pwallx<<TILESHIFT)+((63-pwallpos)<<10))
-                                return false;
-                            break;
-                        case di_east:
-                            if(ob->x+PUSHWALLMINDIST>=(pwallx<<TILESHIFT)+(pwallpos<<10))
-                                return false;
-                            break;
-                        case di_south:
-                            if(ob->y+PUSHWALLMINDIST>=(pwally<<TILESHIFT)+(pwallpos<<10))
-                                return false;
-                            break;
-                    }
-                }
-                else return false;
-            }
+                return false;               // a moving wall fills its whole tile
         }
     }
 
@@ -950,7 +930,7 @@ void ClipMove (objtype *ob, int32_t xmove, int32_t ymove)
         return;         // walk through walls
 #endif
 
-    if (!SD_SoundPlaying())
+    if (port_bumpsound && !SD_SoundPlaying())
         SD_PlaySound (HITWALLSND);
 
     ob->x = basex+xmove;
@@ -1016,6 +996,9 @@ static fixed FixedByFracOrig(fixed a, fixed b)
 }
 #endif
 
+// The position for the enemies was not updated while the player shot. This matters for the demos only.
+#define EARLYPOSITION   (EARLYDEMO && PROTO != PROTO_MAR12)
+
 void Thrust (int angle, int32_t speed)
 {
     int32_t xmove,ymove;
@@ -1047,14 +1030,22 @@ void Thrust (int angle, int32_t speed)
 
     ClipMove(player,xmove,ymove);
 
-    player->tilex = (short)(player->x >> TILESHIFT);                // scale to tile values
-    player->tiley = (short)(player->y >> TILESHIFT);
+    if (!EARLYPOSITION)
+    {
+        player->tilex = (short)(player->x >> TILESHIFT);            // scale to tile values
+        player->tiley = (short)(player->y >> TILESHIFT);
+    }
 
     offset = (player->tiley<<mapshift)+player->tilex;
     player->areanumber = *(mapsegs[0] + offset) -AREATILE;
 
     if (*(mapsegs[1] + offset) == EXITTILE)
-        VictoryTile ();
+    {
+        if (PROTO)
+            playstate = ex_victorious;      // no run through the exit yet
+        else
+            VictoryTile ();
+    }
 }
 
 
@@ -1202,7 +1193,7 @@ void SpawnPlayer (int tilex, int tiley, int dir)
     player->angle = (1-dir)*90;
     if (player->angle<0)
         player->angle += ANGLES;
-    player->flags = FL_NEVERMARK;
+    player->flags = EARLYDEMO ? 0 : FL_NEVERMARK;
     Thrust (0,0);                           // set some variables
 
     InitAreas ();
@@ -1404,10 +1395,13 @@ void    T_Attack (objtype *ob)
     if (gamestate.victoryflag)              // watching the BJ actor
         return;
 
-    plux = (word) (player->x >> UNSIGNEDSHIFT);                     // scale to fit in unsigned
-    pluy = (word) (player->y >> UNSIGNEDSHIFT);
-    player->tilex = (short)(player->x >> TILESHIFT);                // scale to tile values
-    player->tiley = (short)(player->y >> TILESHIFT);
+    if (!EARLYPOSITION)
+    {
+        plux = (word) (player->x >> UNSIGNEDSHIFT);                 // scale to fit in unsigned
+        pluy = (word) (player->y >> UNSIGNEDSHIFT);
+        player->tilex = (short)(player->x >> TILESHIFT);            // scale to tile values
+        player->tiley = (short)(player->y >> TILESHIFT);
+    }
 
     //
     // change frame and fire

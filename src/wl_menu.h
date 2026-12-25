@@ -85,6 +85,7 @@ typedef struct {
 
 extern CP_itemtype MainMenu[];
 extern CP_iteminfo MainItems;
+void ResetScoresMenuItem (void);
 
 //
 // FUNCTION PROTOTYPES

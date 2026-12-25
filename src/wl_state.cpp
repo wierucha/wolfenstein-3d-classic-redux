@@ -81,7 +81,9 @@ void SpawnNewObj (unsigned tilex, unsigned tiley, statetype *state)
 {
     GetNewActor ();
     newobj->state = state;
-    if (state->tictime)
+    if (EARLYDEMO)
+        newobj->ticcount = Proto_Random (state->tictime) + 1;
+    else if (state->tictime)
         newobj->ticcount = DEMOCHOOSE_ORIG_SDL(
                 US_RndT () % state->tictime,
                 US_RndT () % state->tictime + 1);     // Chris' moonwalk bugfix ;D
@@ -254,7 +256,7 @@ boolean TryWalk (objtype *ob)
         switch (ob->dir)
         {
             case north:
-                if (ob->obclass == dogobj || ob->obclass == fakeobj
+                if (ob->obclass == dogobj || (ob->obclass == fakeobj && !gamelayout->may92)
                     || ob->obclass == ghostobj || ob->obclass == spectreobj)
                 {
                     CHECKDIAG(ob->tilex,ob->tiley-1);
@@ -275,7 +277,7 @@ boolean TryWalk (objtype *ob)
                 break;
 
             case east:
-                if (ob->obclass == dogobj || ob->obclass == fakeobj
+                if (ob->obclass == dogobj || (ob->obclass == fakeobj && !gamelayout->may92)
                     || ob->obclass == ghostobj || ob->obclass == spectreobj)
                 {
                     CHECKDIAG(ob->tilex+1,ob->tiley);
@@ -296,7 +298,7 @@ boolean TryWalk (objtype *ob)
                 break;
 
             case south:
-                if (ob->obclass == dogobj || ob->obclass == fakeobj
+                if (ob->obclass == dogobj || (ob->obclass == fakeobj && !gamelayout->may92)
                     || ob->obclass == ghostobj || ob->obclass == spectreobj)
                 {
                     CHECKDIAG(ob->tilex,ob->tiley+1);
@@ -317,7 +319,7 @@ boolean TryWalk (objtype *ob)
                 break;
 
             case west:
-                if (ob->obclass == dogobj || ob->obclass == fakeobj
+                if (ob->obclass == dogobj || (ob->obclass == fakeobj && !gamelayout->may92)
                     || ob->obclass == ghostobj || ob->obclass == spectreobj)
                 {
                     CHECKDIAG(ob->tilex-1,ob->tiley);
@@ -359,6 +361,15 @@ boolean TryWalk (objtype *ob)
 
     ob->distance = TILEGLOBAL;
     return true;
+}
+
+
+// The door that the actor waited for is open. In the demos and in saved games of the DOS version
+// the actor already belongs to the tile of the door.
+void LeaveDoorway (objtype *ob)
+{
+    if (ob->tilex == ob->x >> TILESHIFT && ob->tiley == ob->y >> TILESHIFT)
+        TryWalk (ob);
 }
 
 
@@ -890,6 +901,8 @@ void KillActor (objtype *ob)
             break;
 
         case bossobj:
+            if (PROTO == PROTO_MAR12)
+                break;                      // he cannot die
             GivePoints (5000);
             NewState (ob,&states[s_bossdie1]);
             PlaceItemType (bo_key1,tilex,tiley);
@@ -979,6 +992,8 @@ void KillActor (objtype *ob)
 
     gamestate.killcount++;
     ob->flags &= ~FL_SHOOTABLE;
+    if (EARLYDEMO)
+        return;                     // the dead stay in the way
     actorat[ob->tilex][ob->tiley] = NULL;
     ob->flags |= FL_NONMARK;
 }
@@ -1072,8 +1087,54 @@ void DamageActor (objtype *ob, unsigned damage)
 =====================
 */
 
+// The first version, for the demos of the early builds. It is less exact.
+static boolean EarlyCheckLine (objtype *ob)
+{
+    const int x1 = ob->x >> UNSIGNEDSHIFT, y1 = ob->y >> UNSIGNEDSHIFT;
+    const int from[2] = { x1, y1 }, to[2] = { (short) plux, (short) pluy };
+    const int fromtile[2] = { x1 >> 8, y1 >> 8 }, totile[2] = { player->tilex, player->tiley };
+
+    for (int axis = 0; axis < 2; axis++)
+    {
+        const int other = !axis;
+
+        if (fromtile[axis] == totile[axis])
+            continue;
+
+        const bool forward = totile[axis] > fromtile[axis];
+        const int *const a = forward ? from : to, *const b = forward ? to : from;
+        int start = forward ? fromtile[axis] : totile[axis], end = forward ? totile[axis] : fromtile[axis];
+        const int partial = 256 - (a[axis] & 0xff);
+        const short step = (short) ((int32_t) (b[other] - a[other]) * 256 / (word) (b[axis] - a[axis]));
+        word frac = (word) (a[other] + ((step * partial) >> 8));
+
+        if (step < 0 && !PROTOMARCH)
+        {
+            start--;
+            end--;
+        }
+        for (int i = start + 1; i <= end; i++)
+        {
+            const int j = frac >> 8;
+
+            frac += step;
+            const unsigned value = axis ? tilemap[j][i] : tilemap[i][j];
+            if (!value)
+                continue;
+            if (value < 128)
+                return false;
+            if ((word) (frac - step / 2) > doorposition[value & ~0x80])
+                return false;
+        }
+    }
+    return true;
+}
+
 boolean CheckLine (objtype *ob)
 {
+    if (EARLYDEMO)
+        return EarlyCheckLine (ob);
+
     int         x1,y1,xt1,yt1,x2,y2,xt2,yt2;
     int         x,y;
     int         xdist,ydist,xstep,ystep;
@@ -1322,9 +1383,9 @@ void FirstSighting (objtype *ob)
             break;
 
         case officerobj:
-            PlaySoundLocActor(SPIONSND,ob);
+            PlaySoundLocActor(PROTO ? HALTSND : SPIONSND,ob);
             NewState (ob,&states[s_ofcchase1]);
-            ob->speed *= 5;                 // go faster when chasing player
+            ob->speed *= PROTO ? 3 : 5;                 // go faster when chasing player
             break;
 
         case mutantobj:
@@ -1333,7 +1394,7 @@ void FirstSighting (objtype *ob)
             break;
 
         case ssobj:
-            PlaySoundLocActor(SCHUTZADSND,ob);
+            PlaySoundLocActor(PROTO && PROTO < PROTO_APR16 ? HALTSND : SCHUTZADSND,ob);
             NewState (ob,&states[s_sschase1]);
             ob->speed *= 4;                 // go faster when chasing player
             break;
@@ -1345,7 +1406,9 @@ void FirstSighting (objtype *ob)
             break;
 
         case bossobj:
-            SD_PlaySound(GUTENTAGSND);
+            if (PROTO == PROTO_MAR12)
+                break;
+            SD_PlaySound(PROTO == PROTO_MAR14 ? HALTSND : PROTO ? BOSSACTIVESND : GUTENTAGSND);
             NewState (ob,&states[s_bosschase1]);
             ob->speed = SPDPATROL*3;        // go faster when chasing player
             break;
@@ -1389,7 +1452,7 @@ void FirstSighting (objtype *ob)
         case realhitlerobj:
             SD_PlaySound(DIESND);
             NewState (ob,&states[s_hitlerchase1]);
-            ob->speed *= 5;                 // go faster when chasing player
+            ob->speed *= gamelayout->may92 ? 3 : 5;                 // go faster when chasing player
             break;
 
         case ghostobj:

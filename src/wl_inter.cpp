@@ -110,6 +110,12 @@ EndSpear (void)
 void
 Victory (void)
 {
+    if (PROTO)
+    {
+        Proto_Victory ();
+        return;
+    }
+
     if (gamelayout->spear_demo)
     {
         return;
@@ -298,6 +304,11 @@ PG13 (void)
 {
     VW_FadeOut ();
     VWB_Bar (0, 0, 320, 200, 0x82);     // background
+    if (PROTO)
+    {
+        VWB_Bar (0, 134, 320, 16, 0x70);
+        VWB_Bar (0, 150, 320, 1, 0x87);
+    }
 
     CA_CacheGrChunk (PG13PIC);
     VWB_DrawPic (216, 110, PG13PIC);
@@ -387,6 +398,8 @@ BJ_Breathe (void)
     int pics[2] = { L_GUYPIC, L_GUY2PIC };
 
     SDL_Delay(5);
+    if (PROTO)
+        return;                             // he does not breathe yet
 
     if ((int32_t) GetTimeCount () - lastBreathTime > max)
     {
@@ -538,7 +551,15 @@ LevelCompleted (void)
         {0, "??:??"},           // Secret level 1
         {0, "??:??"},           // Secret level 2
     };
-    const times *const parTimes = gamelayout->spear ? spearpartimes : wolfpartimes;
+    static const times protopartimes[] = {
+        {1.5, "01:30"}, {2, "02:00"}, {2, "02:00"}, {3.5, "03:30"}, {3, "03:00"}, {3, "03:00"}, {2.5, "02:30"},
+        {2.5, "02:30"}, {0, "??:??"}, {3, "03:00"}, {0.5, "00:30"}
+    };
+    const times *const parTimes = gamelayout->spear ? spearpartimes : PROTO ? protopartimes : wolfpartimes;
+    const int partime = PROTO ? (gamestate.episode ? 10 : mapon) : gamestate.episode % 6 * 10 + mapon;
+
+    if (PROTO && Proto_LevelCompleted ())
+        return;
 
     CacheLump (LUMP_LEVELEND);
     ClearSplitVWB ();           // set up for double buffering in split screen
@@ -547,7 +568,8 @@ LevelCompleted (void)
     if (bordercol != VIEWCOLOR)
         DrawStatusBorder (VIEWCOLOR);
 
-    StartCPMusic (ENDLEVEL_MUS);
+    if (!PROTO)
+        StartCPMusic (ENDLEVEL_MUS);
 
 //
 // do the intermission
@@ -557,7 +579,7 @@ LevelCompleted (void)
 
     VWB_DrawPic (0, 16, L_GUYPIC);
 
-    if (!gamelayout->spear ? mapon < 8 : (mapon != 4 && mapon != 9 && mapon != 15 && mapon < 17))
+    if (PROTO || (!gamelayout->spear ? mapon < 8 : (mapon != 4 && mapon != 9 && mapon != 15 && mapon < 17)))
     {
         Write (14, 2, "floor\ncompleted");
 
@@ -571,7 +593,7 @@ LevelCompleted (void)
 
         Write (26, 2, intoa (gamestate.mapon + 1, sizeof(tempstr), tempstr));
 
-        Write (26, 12, parTimes[gamestate.episode * 10 + mapon].timestr);
+        Write (26, 12, parTimes[partime].timestr);
 
         //
         // PRINT TIME
@@ -581,8 +603,8 @@ LevelCompleted (void)
         if (sec > 99 * 60)      // 99 minutes max
             sec = 99 * 60;
 
-        if (gamestate.TimeCount < parTimes[gamestate.episode * 10 + mapon].time * 4200)
-            timeleft = (int32_t) ((parTimes[gamestate.episode * 10 + mapon].time * 4200) / 70 - sec);
+        if (gamestate.TimeCount < parTimes[partime].time * 4200)
+            timeleft = (int32_t) ((parTimes[partime].time * 4200) / 70 - sec);
 
         min = sec / 60;
         sec %= 60;
@@ -794,10 +816,13 @@ done:   intoa (kr, sizeof(tempstr), tempstr);
         //
         // SAVE RATIO INFORMATION FOR ENDGAME
         //
-        LevelRatios[mapon].kill = kr;
-        LevelRatios[mapon].secret = sr;
-        LevelRatios[mapon].treasure = tr;
-        LevelRatios[mapon].time = min * 60 + sec;
+        if (!PROTO)
+        {
+            LevelRatios[mapon].kill = kr;
+            LevelRatios[mapon].secret = sr;
+            LevelRatios[mapon].treasure = tr;
+            LevelRatios[mapon].time = min * 60 + sec;
+        }
     }
     else
     {
@@ -844,7 +869,9 @@ done:   intoa (kr, sizeof(tempstr), tempstr);
 
     lastBreathTime = GetTimeCount();
     IN_StartAck ();
-    while (!IN_CheckAck ())
+    if (PROTO == PROTO_APR13)
+        IN_UserInput (6 * 70);
+    else while (!IN_CheckAck ())
         BJ_Breathe ();
 
 //
@@ -913,6 +940,12 @@ PreloadUpdate (unsigned current, unsigned total)
 void
 PreloadGraphics (void)
 {
+    if (PROTO == PROTO_MAR12)
+    {
+        Proto_Preload ();
+        return;
+    }
+
     DrawLevel ();
     ClearSplitVWB ();           // set up for double buffering in split screen
 
@@ -956,6 +989,50 @@ DrawHighScores (void)
     char buffer1[8];
     word i, w, h;
     HighScore *s;
+
+    if (PROTO)
+    {
+        const int top = PROTO == PROTO_MAR12 ? 68 : 76;
+
+        CA_CacheGrChunk (HIGHSCORESPIC);
+        CA_CacheGrChunk (STARTFONT);
+        if (PROTOMARCH)
+            VWB_DrawPic (0, 0, HIGHSCORESPIC);
+        else
+        {
+            ClearMScreen ();
+            DrawStripes (10);
+            VWB_DrawPic (48, 0, HIGHSCORESPIC);
+        }
+        UNCACHEGRCHUNK (HIGHSCORESPIC);
+        fontnumber = 0;
+        fontcolor = PROTO == PROTO_MAR12 ? 0 : 15;
+        backcolor = PROTO == PROTO_MAR12 ? 15 : 0x29;
+
+        for (i = 0, s = Scores; i < MaxScores; i++, s++)
+        {
+            PrintY = top + 16 * i;
+            PrintX = 60;
+            US_Print (s->name);
+            for (int column = 0; column < 2; column++)
+            {
+                intoa (column ? s->score : s->completed, sizeof(buffer), buffer);
+                for (str = buffer; *str; str++)
+                    *str = *str + (129 - '0');
+                USL_MeasureString (buffer, &w, &h);
+                PrintX = (column ? 264 : 194) - w;
+                if (!column && !PROTOMARCH)
+                {
+                    PrintX -= 6;
+                    snprintf (buffer1, sizeof(buffer1), "E%i/L", s->episode + 1);
+                    US_Print (buffer1);
+                }
+                US_Print (buffer);
+            }
+        }
+        VW_UpdateScreen ();
+        return;
+    }
 
     if (!gamelayout->spear)
     {
@@ -1112,7 +1189,8 @@ CheckHighScore (int32_t score, word other)
         }
     }
 
-    StartCPMusic (gamelayout->spear ? XAWARD_MUS : ROSTER_MUS);
+    if (PROTO != PROTO_MAR12)
+        StartCPMusic (gamelayout->spear ? XAWARD_MUS : PROTO == PROTO_MAR14 ? SALUTE_MUS : ROSTER_MUS);
     DrawHighScores ();
 
     VW_FadeIn ();
@@ -1123,7 +1201,16 @@ CheckHighScore (int32_t score, word other)
         // got a high score
         //
         PrintY = 76 + (16 * n);
-        if (!gamelayout->spear)
+        if (PROTO)
+        {
+            if (PROTO == PROTO_MAR12)
+                PrintY -= 8;
+            PrintX = 60;
+            backcolor = PROTO == PROTO_MAR12 ? 15 : BORDCOLOR;
+            fontcolor = PROTO == PROTO_MAR12 ? 0 : 15;
+            US_LineInput (PrintX, PrintY, Scores[n].name, 0, true, MaxHighName, 100);
+        }
+        else if (!gamelayout->spear)
         {
             PrintX = 4 * 8;
             backcolor = BORDCOLOR;

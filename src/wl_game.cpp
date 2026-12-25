@@ -2,6 +2,7 @@
 
 #include <math.h>
 #include "wl_def.h"
+#include "port.h"
 
 #ifdef MYPROFILE
 #include <TIME.H>
@@ -229,6 +230,13 @@ static void ScanInfoPlane(void)
         {
             tile = *start++;
             if (!tile)
+                continue;
+
+            // The objects and enemies that did not exist yet
+            if (PROTO && ((tile > 62 && tile < 98) || (PROTO < PROTO_APR16 && tile >= 216)
+                          || (tile >= 224 && tile < 234)
+                          || (PROTO < PROTO_APR16 && ((tile >= 116 && tile < 124) || (tile >= 152 && tile < 160)
+                                                      || (tile >= 188 && tile < 196)))))
                 continue;
 
             switch (tile)
@@ -698,6 +706,7 @@ void SetupGameLevel (void)
         LastAttacker = NULL;
         killerobj = NULL;
     }
+    Map_Forget ();
 
     if (demoplayback || demorecord)
         US_InitRndT (false);
@@ -1218,9 +1227,25 @@ void PlayDemo (int demonumber)
 #ifdef DEMOSEXTERN
 // debug: load chunk
     int dems[4]={T_DEMO0,T_DEMO1,T_DEMO2,T_DEMO3};
+    memptr external = NULL;
 
-    CA_CacheGrChunk(dems[demonumber]);
-    demoptr = (int8_t *) grsegs[dems[demonumber]];
+    if (PROTO)
+    {
+        char name[] = "demo?.";
+        name[4] = (char)('0'+demonumber);
+        char *const path = DataFilePath (name, extension);
+        const boolean found = CA_LoadFile (path, &external);
+
+        free (path);
+        if (!found)
+            return;
+        demoptr = (int8_t *) external;
+    }
+    else
+    {
+        CA_CacheGrChunk(dems[demonumber]);
+        demoptr = (int8_t *) grsegs[dems[demonumber]];
+    }
 #else
     demoname[4] = '0'+demonumber;
     CA_LoadFile (demoname,&demobuffer);
@@ -1229,12 +1254,13 @@ void PlayDemo (int demonumber)
 
     NewGame (1,0);
     gamestate.mapon = *demoptr++;
-    gamestate.difficulty = gd_hard;
-    length = demoptr[0] | demoptr[1] << 8;
+    gamestate.difficulty = PROTOMARCH ? gd_medium : PROTO == PROTO_APR13 ? gd_easy : gd_hard;
+    length = (byte) demoptr[0] | (byte) demoptr[1] << 8;
     demoptr += 2;
     // TODO: Seems like the original demo format supports 16 MB demos
     //       But T_DEM00 and T_DEM01 of Wolf have a 0xd8 as third length size...
     demoptr++;
+    Proto_Random (-1);
     lastdemoptr = demoptr-4+length;
 
     VW_FadeOut ();
@@ -1251,7 +1277,10 @@ void PlayDemo (int demonumber)
     PlayLoop ();
 
 #ifdef DEMOSEXTERN
-    UNCACHEGRCHUNK(dems[demonumber]);
+    if (external)
+        free (external);
+    else
+        UNCACHEGRCHUNK(dems[demonumber]);
 #else
     free(demobuffer);
 #endif
@@ -1434,7 +1463,7 @@ restartgame:
     died = false;
     do
     {
-        if (!loadedgame)
+        if (!loadedgame && !PROTO)
             gamestate.score = gamestate.oldscore;
         if(!died || viewsize != 21) DrawScore();
 
@@ -1533,8 +1562,7 @@ startplayloop:
                         ClearMemory ();
 
                         CheckHighScore (gamestate.score,gamestate.mapon+1);
-                        strcpy(MainMenu[viewscores].string,STR_VS);
-                        MainMenu[viewscores].routine = CP_ViewScores;
+                        ResetScoresMenuItem ();
                         return;
                     }
                 }
@@ -1544,7 +1572,22 @@ startplayloop:
 #define FROMSECRET1             3
 #define FROMSECRET2             11
 
-                if (!gamelayout->spear)
+                if (PROTO)
+                {
+                    // The secret level is reached through the elevator in the tenth column of the first
+                    if (PROTO == PROTO_MAR12)
+                        gamestate.mapon++;
+                    else if (gamestate.mapon == 9)
+                        gamestate.mapon = 1;
+                    else if (gamestate.mapon == 0 && player->tilex == 10)
+                        gamestate.mapon = 9;
+                    else
+                        gamestate.mapon++;
+                }
+                else if (gamestate.episode == 6)
+                    // The first of these maps is empty, without a place for the player
+                    gamestate.mapon = gamestate.mapon == ROTTLEVELS - 1 ? 1 : gamestate.mapon + 1;
+                else if (!gamelayout->spear)
                 {
                     //
                     // COMING BACK FROM SECRET LEVEL
@@ -1606,8 +1649,7 @@ startplayloop:
                 ClearMemory ();
 
                 CheckHighScore (gamestate.score,gamestate.mapon+1);
-                strcpy(MainMenu[viewscores].string,STR_VS);
-                MainMenu[viewscores].routine = CP_ViewScores;
+                ResetScoresMenuItem ();
                 return;
 
             case ex_victorious:
@@ -1627,8 +1669,7 @@ startplayloop:
                 ClearMemory ();
 
                 CheckHighScore (gamestate.score,gamestate.mapon+1);
-                strcpy(MainMenu[viewscores].string,STR_VS);
-                MainMenu[viewscores].routine = CP_ViewScores;
+                ResetScoresMenuItem ();
                 return;
 
             default:

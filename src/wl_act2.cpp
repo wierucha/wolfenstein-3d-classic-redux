@@ -245,6 +245,9 @@ void T_Projectile (objtype *ob)
     int32_t speed;
 
     speed = (int32_t)ob->speed*tics;
+    // The flames move once every few tics but only as far as in the last step, so they crawl on a fast computer.
+    if (ob->obclass == fireobj && DEMOCOND_SDL)
+        speed = (int32_t)ob->speed*ob->state->tictime;
 
     deltax = FixedMul(speed,costable[ob->angle]);
     deltay = -FixedMul(speed,sintable[ob->angle]);
@@ -378,6 +381,8 @@ void SpawnStand (enemy_t which, int tilex, int tiley, int dir)
 
     newobj->obclass = (classtype)(guardobj + (int)which);
     newobj->hitpoints = starthitpoints[gamestate.difficulty][which];
+    if (PROTO == PROTO_APR16 && which == en_mutant)
+        newobj->hitpoints = 1;              // the table has no value for them yet
     newobj->dir = (dirtype)(dir * 2);
     newobj->flags |= FL_SHOOTABLE;
 }
@@ -419,8 +424,15 @@ void SpawnBoss (int tilex, int tiley)
 
     newobj->obclass = bossobj;
     newobj->hitpoints = starthitpoints[gamestate.difficulty][en_boss];
-    newobj->dir = nodir;
+    newobj->dir = south;
     newobj->flags |= FL_SHOOTABLE|FL_AMBUSH;
+    if (PROTO)
+    {
+        newobj->hitpoints = Proto_BossHitPoints ();
+        newobj->dir = east;
+        if (PROTO == PROTO_MAR12)
+            newobj->flags &= ~FL_AMBUSH;
+    }
     if (!loadedgame)
         gamestate.killtotal++;
 }
@@ -440,7 +452,7 @@ void SpawnGretel (int tilex, int tiley)
 
     newobj->obclass = gretelobj;
     newobj->hitpoints = starthitpoints[gamestate.difficulty][en_gretel];
-    newobj->dir = nodir;
+    newobj->dir = north;
     newobj->flags |= FL_SHOOTABLE|FL_AMBUSH;
     if (!loadedgame)
         gamestate.killtotal++;
@@ -500,6 +512,8 @@ void SpawnPatrol (enemy_t which, int tilex, int tiley, int dir)
     newobj->obclass = (classtype)(guardobj + (int)which);
     newobj->dir = (dirtype)(dir*2);
     newobj->hitpoints = starthitpoints[gamestate.difficulty][which];
+    if (PROTO == PROTO_APR16 && which == en_mutant)
+        newobj->hitpoints = 1;
     newobj->distance = TILEGLOBAL;
     newobj->flags |= FL_SHOOTABLE;
     newobj->active = ac_yes;
@@ -537,7 +551,24 @@ void SpawnPatrol (enemy_t which, int tilex, int tiley, int dir)
 
 void A_DeathScream (objtype *ob)
 {
-    if (!gamelayout->upload && (gamelayout->spear ? (mapon==18 || mapon==19) : mapon==9) && !US_RndT())
+    if (PROTO)
+    {
+        static const int screams[4] = { DEATHSCREAM1SND, DEATHSCREAM1SND, DEATHSCREAM2SND, DEATHSCREAM3SND };
+
+        if (ob->obclass == dogobj)
+            PlaySoundLocActor(DOGDEATHSND,ob);
+        else if (ob->obclass == bossobj)
+        {
+            if (!PROTOMARCH)
+                SD_PlaySound(MUTTISND);
+        }
+        else
+            PlaySoundLocActor(screams[US_RndT()/64],ob);
+        return;
+    }
+
+    if (!gamelayout->upload && (gamelayout->spear ? (mapon==18 || mapon==19) : mapon==9)
+        && !gamelayout->may92 && !US_RndT())
     {
         switch(ob->obclass)
         {
@@ -802,7 +833,7 @@ void T_Will (objtype *ob)
             if (doorobjlist[-ob->distance-1].action != dr_open)
                 return;
             ob->distance = TILEGLOBAL;      // go ahead, the door is now open
-            TryWalk(ob);
+            LeaveDoorway (ob);
         }
 
         if (move < ob->distance)
@@ -1137,7 +1168,7 @@ void SpawnGhosts (int which, int tilex, int tiley)
     if (!loadedgame)
     {
         gamestate.killtotal++;
-        gamestate.killcount++;
+        gamestate.killcount++;      // they can not be killed, the original never gives 100% here
     }
 }
 
@@ -1155,14 +1186,14 @@ void SpawnSchabbs (int tilex, int tiley)
     if (DigiMode != sds_Off)
         states[s_schabbdie2].tictime = 140;
     else
-        states[s_schabbdie2].tictime = 5;
+        states[s_schabbdie2].tictime = gamelayout->may92 ? 15 : 5;
 
     SpawnNewObj (tilex,tiley,&states[s_schabbstand]);
     newobj->speed = SPDPATROL;
 
     newobj->obclass = schabbobj;
     newobj->hitpoints = starthitpoints[gamestate.difficulty][en_schabbs];
-    newobj->dir = nodir;
+    newobj->dir = south;
     newobj->flags |= FL_SHOOTABLE|FL_AMBUSH;
     if (!loadedgame)
         gamestate.killtotal++;
@@ -1182,14 +1213,14 @@ void SpawnGift (int tilex, int tiley)
     if (DigiMode != sds_Off)
         states[s_giftdie2].tictime = 140;
     else
-        states[s_giftdie2].tictime = 5;
+        states[s_giftdie2].tictime = gamelayout->may92 ? 15 : 5;
 
     SpawnNewObj (tilex,tiley,&states[s_giftstand]);
     newobj->speed = SPDPATROL;
 
     newobj->obclass = giftobj;
     newobj->hitpoints = starthitpoints[gamestate.difficulty][en_gift];
-    newobj->dir = nodir;
+    newobj->dir = north;
     newobj->flags |= FL_SHOOTABLE|FL_AMBUSH;
     if (!loadedgame)
         gamestate.killtotal++;
@@ -1209,14 +1240,14 @@ void SpawnFat (int tilex, int tiley)
     if (DigiMode != sds_Off)
         states[s_fatdie2].tictime = 140;
     else
-        states[s_fatdie2].tictime = 5;
+        states[s_fatdie2].tictime = gamelayout->may92 ? 15 : 5;
 
     SpawnNewObj (tilex,tiley,&states[s_fatstand]);
     newobj->speed = SPDPATROL;
 
     newobj->obclass = fatobj;
     newobj->hitpoints = starthitpoints[gamestate.difficulty][en_fat];
-    newobj->dir = nodir;
+    newobj->dir = south;
     newobj->flags |= FL_SHOOTABLE|FL_AMBUSH;
     if (!loadedgame)
         gamestate.killtotal++;
@@ -1361,7 +1392,7 @@ void T_Schabb (objtype *ob)
             if (doorobjlist[-ob->distance-1].action != dr_open)
                 return;
             ob->distance = TILEGLOBAL;      // go ahead, the door is now open
-            TryWalk(ob);
+            LeaveDoorway (ob);
         }
 
         if (move < ob->distance)
@@ -1453,7 +1484,7 @@ void T_Gift (objtype *ob)
             if (doorobjlist[-ob->distance-1].action != dr_open)
                 return;
             ob->distance = TILEGLOBAL;      // go ahead, the door is now open
-            TryWalk(ob);
+            LeaveDoorway (ob);
         }
 
         if (move < ob->distance)
@@ -1545,7 +1576,7 @@ void T_Fat (objtype *ob)
             if (doorobjlist[-ob->distance-1].action != dr_open)
                 return;
             ob->distance = TILEGLOBAL;      // go ahead, the door is now open
-            TryWalk(ob);
+            LeaveDoorway (ob);
         }
 
         if (move < ob->distance)
@@ -1601,14 +1632,14 @@ void SpawnFakeHitler (int tilex, int tiley)
     if (DigiMode != sds_Off)
         states[s_hitlerdie2].tictime = 140;
     else
-        states[s_hitlerdie2].tictime = 5;
+        states[s_hitlerdie2].tictime = gamelayout->may92 ? 15 : 5;
 
     SpawnNewObj (tilex,tiley,&states[s_fakestand]);
     newobj->speed = SPDPATROL;
 
     newobj->obclass = fakeobj;
     newobj->hitpoints = starthitpoints[gamestate.difficulty][en_fake];
-    newobj->dir = nodir;
+    newobj->dir = north;
     newobj->flags |= FL_SHOOTABLE|FL_AMBUSH;
     if (!loadedgame)
         gamestate.killtotal++;
@@ -1628,7 +1659,7 @@ void SpawnHitler (int tilex, int tiley)
     if (DigiMode != sds_Off)
         states[s_hitlerdie2].tictime = 140;
     else
-        states[s_hitlerdie2].tictime = 5;
+        states[s_hitlerdie2].tictime = gamelayout->may92 ? 15 : 5;
 
 
     SpawnNewObj (tilex,tiley,&states[s_mechastand]);
@@ -1636,7 +1667,7 @@ void SpawnHitler (int tilex, int tiley)
 
     newobj->obclass = mechahitlerobj;
     newobj->hitpoints = starthitpoints[gamestate.difficulty][en_hitler];
-    newobj->dir = nodir;
+    newobj->dir = south;
     newobj->flags |= FL_SHOOTABLE|FL_AMBUSH;
     if (!loadedgame)
         gamestate.killtotal++;
@@ -1834,7 +1865,7 @@ CHASE
 
 void T_Chase (objtype *ob)
 {
-    int32_t move,target;
+    int32_t move;
     int     dx,dy,dist,chance;
     boolean dodge;
 
@@ -1849,33 +1880,10 @@ void T_Chase (objtype *ob)
         dy = abs(ob->tiley - player->tiley);
         dist = dx>dy ? dx : dy;
 
-#ifdef PLAYDEMOLIKEORIGINAL
-        if(DEMOCOND_ORIG)
-        {
-            if(!dist || (dist == 1 && ob->distance < 0x4000))
-                chance = 300;
-            else
-                chance = (tics<<4)/dist;
-        }
+        if (!dist || (dist == 1 && ob->distance < 0x4000))
+            chance = 300;
         else
-#endif
-        {
-            if (dist)
-                chance = (tics<<4)/dist;
-            else
-                chance = 300;
-
-            if (dist == 1)
-            {
-                target = abs(ob->x - player->x);
-                if (target < 0x14000l)
-                {
-                    target = abs(ob->y - player->y);
-                    if (target < 0x14000l)
-                        chance = 300;
-                }
-            }
-        }
+            chance = (tics<<4)/dist;
 
         if ( US_RndT()<chance)
         {
@@ -1956,10 +1964,7 @@ void T_Chase (objtype *ob)
             if (doorobjlist[-ob->distance-1].action != dr_open)
                 return;
             ob->distance = TILEGLOBAL;      // go ahead, the door is now open
-            DEMOIF_SDL
-            {
-                TryWalk(ob);
-            }
+            LeaveDoorway (ob);
         }
 
         if (move < ob->distance)
@@ -2183,10 +2188,7 @@ void T_Path (objtype *ob)
             if (doorobjlist[-ob->distance-1].action != dr_open)
                 return;
             ob->distance = TILEGLOBAL;      // go ahead, the door is now open
-            DEMOIF_SDL
-            {
-                TryWalk(ob);
-            }
+            LeaveDoorway (ob);
         }
 
         if (move < ob->distance)
@@ -2243,43 +2245,58 @@ void T_Shoot (objtype *ob)
     if (!areabyplayer[ob->areanumber])
         return;
 
-    if (CheckLine (ob))                    // player is not behind a wall
+    if (!CheckLine (ob))                            // player is behind a wall
     {
-        dx = abs(ob->tilex - player->tilex);
-        dy = abs(ob->tiley - player->tiley);
-        dist = dx>dy ? dx:dy;
+        if (PROTO)
+            PlaySoundLocActor(FIRESND,ob);
+        return;
+    }
 
-        if (ob->obclass == ssobj || ob->obclass == bossobj)
-            dist = dist*2/3;                                        // ss are better shots
+    dx = abs(ob->tilex - player->tilex);
+    dy = abs(ob->tiley - player->tiley);
+    dist = dx>dy ? dx:dy;
 
-        if (thrustspeed >= RUNSPEED)
-        {
-            if (ob->flags&FL_VISABLE)
-                hitchance = 160-dist*16;                // player can see to dodge
-            else
-                hitchance = 160-dist*8;
-        }
+    if ((ob->obclass == ssobj || ob->obclass == bossobj) && PROTO != PROTO_MAR12)
+        dist = dist*2/3;                                        // ss are better shots
+
+    if (thrustspeed >= RUNSPEED)
+    {
+        if (ob->flags&FL_VISABLE)
+            hitchance = 160-dist*16;                // player can see to dodge
         else
+            hitchance = 160-dist*8;
+    }
+    else
+    {
+        if (ob->flags&FL_VISABLE)
+            hitchance = 256-dist*16;                // player can see to dodge
+        else
+            hitchance = 256-dist*8;
+    }
+
+    // see if the shot was a hit
+
+    if (US_RndT()<hitchance)
+    {
+        if (dist<2)
+            damage = US_RndT()>>2;
+        else if (dist<4)
+            damage = US_RndT()>>3;
+        else
+            damage = US_RndT()>>4;
+
+        TakeDamage (damage,ob);
+        if (PROTO)
         {
-            if (ob->flags&FL_VISABLE)
-                hitchance = 256-dist*16;                // player can see to dodge
-            else
-                hitchance = 256-dist*8;
+            PlaySoundLocActor(NAZIHITPLAYERSND,ob);
+            return;
         }
+    }
 
-        // see if the shot was a hit
-
-        if (US_RndT()<hitchance)
-        {
-            if (dist<2)
-                damage = US_RndT()>>2;
-            else if (dist<4)
-                damage = US_RndT()>>3;
-            else
-                damage = US_RndT()>>4;
-
-            TakeDamage (damage,ob);
-        }
+    if (PROTO)
+    {
+        PlaySoundLocActor(FIRESND,ob);
+        return;
     }
 
     switch(ob->obclass)
@@ -2320,7 +2337,8 @@ void T_Bite (objtype *ob)
 {
     int32_t    dx,dy;
 
-    PlaySoundLocActor(DOGATTACKSND,ob);     // JAB
+    if (!PROTO)
+        PlaySoundLocActor(DOGATTACKSND,ob);     // JAB
 
     dx = player->x - ob->x;
     if (dx<0)
@@ -2337,10 +2355,14 @@ void T_Bite (objtype *ob)
             if (US_RndT()<180)
             {
                 TakeDamage (US_RndT()>>4,ob);
+                if (PROTO)
+                    PlaySoundLocActor(NAZIHITPLAYERSND,ob);
                 return;
             }
         }
     }
+    if (PROTO)
+        SD_PlaySound (FIRESND);             // the dogs shoot if they miss
 }
 
 
@@ -2368,12 +2390,12 @@ void T_Bite (objtype *ob)
 
 void SpawnBJVictory (void)
 {
-    SpawnNewObj (player->tilex,player->tiley+1,&states[s_bjrun1]);
+    SpawnNewObj (player->tilex,player->tiley+(gamelayout->may92 ? 0 : 1),&states[s_bjrun1]);
     newobj->x = player->x;
     newobj->y = player->y;
     newobj->obclass = bjobj;
     newobj->dir = north;
-    newobj->temp1 = 6;                      // tiles to run forward
+    newobj->temp1 = gamelayout->may92 ? 5 : 6;      // tiles to run forward
 }
 
 

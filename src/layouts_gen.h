@@ -248,6 +248,9 @@ typedef struct
     short lumprange[NUMLUMPS][2];
     const short *statemap, *stateinv, *sprinv;   // numbers of the former separate builds, used by savegames
     int numlegacystates, numphysprites;
+    bool may92;                                  // prototype of May 14, 1992, set by FindGameLayout
+    bool rott;                                   // Rise of the Triad prototype of September 1993
+    int proto;                                   // builds of March and April 1992, see proto92.h
 } gamelayout_t;
 
 extern const gamelayout_t gamelayouts[NUMLAYOUTS];

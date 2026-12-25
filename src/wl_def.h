@@ -75,6 +75,8 @@ void Quit(const char *errorStr, ...);
 #include "id_ca.h"
 
 #include "wl_menu.h"
+#include "proto92.h"
+#include "rott0993.h"
 
 #define MAPSPOT(x,y,plane) (mapsegs[plane][((y)<<mapshift)+(x)])
 
@@ -391,6 +393,7 @@ typedef struct statestruct
 } statetype;
 
 extern statetype states[numstates]; // [FG] statetype states[] array
+void SetMay92States (void);
 
 //---------------------
 //
@@ -569,6 +572,7 @@ extern  int      viewheight;
 extern  short    centerx;
 extern  int32_t  heightnumerator;
 extern  fixed    scale;
+extern  int      objcount;
 
 extern  int      dirangle[9];
 
@@ -809,6 +813,7 @@ void    SpawnNewObj (unsigned tilex, unsigned tiley, statetype *state);
 void    NewState (objtype *ob, statetype *state);
 
 boolean TryWalk (objtype *ob);
+void    LeaveDoorway (objtype *ob);
 void    SelectChaseDir (objtype *ob);
 void    SelectDodgeDir (objtype *ob);
 void    SelectRunDir (objtype *ob);
@@ -941,6 +946,8 @@ void SpawnBJVictory (void);
 extern  char    helpfilename[],endfilename[];
 
 extern  void    HelpScreens(void);
+extern  void    OrderingInfo(void);
+extern  bool    HaveHelpText(void);
 extern  void    EndText(void);
 
 
