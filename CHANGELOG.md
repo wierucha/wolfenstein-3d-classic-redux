@@ -18,7 +18,10 @@
 
 ## Other
 
+- The directional pad opens the map and switches the counter, easier pickups and the crosshair. In the prototypes it changes the level, and in the one of Rise of the Triad the textures too. Weapons are on LB and RB only.
 - Walls stand out more on the map.
+- The settings look like the original menus, and explain what each option does when it is on and off.
+- Fixed a crash when the Gameplay settings were opened with a controller.
 
 # Wolfenstein 3D Classic Redux 1.1.0 (2026-12-25)
 

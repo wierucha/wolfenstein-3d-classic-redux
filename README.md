@@ -38,7 +38,7 @@ Without the installer: for Steam, copy the `DOSBox` folder from the zip into `st
 
 Optional, under Settings in the menu:
 
-- Map of the places you have seen (Tab or right stick)
+- Map of the places you have seen (Tab or D-pad up)
 - Counter of kills, secrets and treasure
 - Easier pickups
 - Wall bump sound on or off
@@ -49,8 +49,8 @@ Optional, under Settings in the menu:
 | Left stick / right stick | Left stick / right stick | Move and strafe / turn |
 | RT | R2 | Fire |
 | A, X | Cross, Square | Open doors, push walls |
-| LB / RB, Y | L1 / R1, Triangle | Previous / next weapon |
-| D-pad | D-pad | Knife (up), pistol (right), machine gun (down), chaingun (left) |
+| LB / RB | L1 / R1 | Previous / next weapon |
+| D-pad | D-pad | Map (up), counter (down), easier pickups (left), crosshair (right) |
 | Start / Back | Options / touchpad | Menu / pause |
 | LB / RB in the menu | L1 / R1 in the menu | Quick load / quick save |
 | X / Y in the save list | Square / Triangle in the save list | Delete / rename |
@@ -62,12 +62,14 @@ Put `wolf3dport.exe` into the folder of the prototype and start it. Each one has
 - Wolfenstein 3D of March 12, March 14, April 13, April 16, May 14 and May 30, 1992
 - Rise of the Triad of September 1993, still inside Wolfenstein 3D, with textured floors and ceilings
 
-| Key in the Rise of the Triad prototype | Action |
-| --- | --- |
-| Tab+W | Go to a map: 1 to 10, or 61 to 66 (61 is empty) |
-| C / F | Next ceiling / floor texture |
-| 7 / 8 / 9 / 0 | Textures on both / floor / ceiling / none |
-| M / L | Add a guard / dog |
+With a controller, D-pad left and right go to the previous and next level in all prototypes.
+
+| Key in the Rise of the Triad prototype | Xbox / PlayStation | Action |
+| --- | --- | --- |
+| Tab+W | D-pad left / right | Go to a map: 1 to 10, or 61 to 66 (61 is empty) |
+| C / F | Y / Triangle held + D-pad up / down | Next ceiling / floor texture |
+| 7 / 8 / 9 / 0 | D-pad down | Textures on both / floor / ceiling / none |
+| M / L | Y / Triangle held + D-pad left / right | Add a guard / dog |
 
 ## Build
 

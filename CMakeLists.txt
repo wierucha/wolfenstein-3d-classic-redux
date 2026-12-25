@@ -61,6 +61,7 @@ set(SRCS
     rott0993.cpp
     exesignon.cpp
     mission.cpp
+    padkeys.cpp
     port.cpp
     smooth.cpp
     signon.cpp
