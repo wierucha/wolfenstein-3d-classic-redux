@@ -1,6 +1,7 @@
 // WL_TEXT.C
 
 #include "wl_def.h"
+#include "padglyph.h"
 #include <sys/stat.h>
 
 /*
@@ -405,6 +406,49 @@ void HandleWord (void)
     }
 }
 
+// The buttons of the pad that the bottom plate was drawn for, 0 for the keyboard.
+static int platestate;
+
+static int PlateState (void)
+{
+    return IN_PadActive () ? 1 + IN_PadStyle () : 0;
+}
+
+// Draws the bottom line. With a pad it shows the button that exits instead of the word ESC.
+static void DrawPlate (boolean shownumber)
+{
+    enum { ESCX = 75, ESCWIDTH = 16, ESCY = 184, ESCHEIGHT = 8, PLAINX = 72 };
+
+    platestate = PlateState ();
+    VWB_DrawPic (8,176,H_BOTTOMINFOPIC);
+
+    if (platestate && !PROTO)               // the early builds have no plate
+    {
+        for (int y = ESCY; y < ESCY + ESCHEIGHT; y++)
+            VWB_Bar (ESCX, y, ESCWIDTH, 1, VL_GetPixel (screenXofs + scaleFactor * PLAINX, scaleFactor * y));
+        PadGlyphDraw ((byte) PAD_B[0], false, ESCX + ESCWIDTH - 10, 183);
+    }
+
+    if (shownumber)
+    {
+        const int oldfontcolor = fontcolor;
+
+        snprintf(str, sizeof(str), "pg %d of %d", pagenum, numpages);
+        px = 213;
+        py = 183;
+        fontcolor = 0x4f;                          //12^BACKCOLOR;
+        if (PROTO)
+        {
+            px = 218;
+            py = 186;
+            fontcolor = 8;
+        }
+
+        VWB_DrawPropString (str);
+        fontcolor = oldfontcolor;
+    }
+}
+
 /*
 =====================
 =
@@ -483,21 +527,7 @@ void PageLayout (boolean shownumber)
 
     pagenum++;
 
-    if (shownumber)
-    {
-        snprintf(str, sizeof(str), "pg %d of %d", pagenum, numpages);
-        px = 213;
-        py = 183;
-        fontcolor = 0x4f;                          //12^BACKCOLOR;
-        if (PROTO)
-        {
-            px = 218;
-            py = 186;
-            fontcolor = 8;
-        }
-
-        VWB_DrawPropString (str);
-    }
+    DrawPlate (shownumber);
 
     fontcolor = oldfontcolor;
 }
@@ -626,6 +656,11 @@ void ShowArticle (char *article)
 
         LastScan = 0;
         ReadAnyControl(&ci);
+        if (platestate != PlateState ())
+        {
+            DrawPlate (true);
+            VW_UpdateScreen ();
+        }
         Direction dir = ci.dir;
         switch(dir)
         {
@@ -659,7 +694,8 @@ void ShowArticle (char *article)
             case dir_West:
                 if (pagenum>1)
                 {
-                  pagenum--;
+                    BackPage ();            // the text is at the end of this page
+                    BackPage ();
                     newpage = true;
                 }
                 TicDelay(20);
@@ -670,6 +706,18 @@ void ShowArticle (char *article)
                 if (pagenum<numpages)
                 {
                     newpage = true;
+                    // show it now, a button turns one page and has to be let go first
+                    if (ci.button0)
+                    {
+                        newpage = false;
+                        PageLayout (true);
+                        VW_UpdateScreen ();
+                    }
+                }
+                while (ci.button0)
+                {
+                    SDL_Delay(5);
+                    ReadAnyControl(&ci);
                 }
                 TicDelay(20);
                 break;

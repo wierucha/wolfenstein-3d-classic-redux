@@ -457,7 +457,10 @@ US_ControlPanel (ScanCode scancode)
     switch (scancode)
     {
         case sc_F1:
-            BossKey ();
+            if (HaveHelpText ())
+                HelpScreens ();             // like the Apogee versions
+            else
+                BossKey ();
             goto finishup;
 
         case sc_F2:
