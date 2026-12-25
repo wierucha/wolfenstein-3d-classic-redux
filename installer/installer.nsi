@@ -1,6 +1,6 @@
 ; Installer for Wolfenstein 3D Classic Redux. Finds the game in the Steam libraries by itself.
 ; Otherwise the player chooses the folder of any other release, its data files are copied then.
-; Build: makensis -DVERSION=1.0.0 -DEXE=path\wolf3dport.exe -DOUT=Wolfenstein-3D-Classic-Redux-Setup.exe installer.nsi
+; Build: makensis -DVERSION=1.1.0 -DEXE=path\wolf3dport.exe -DOUT=Wolfenstein-3D-Classic-Redux-Setup.exe installer.nsi
 
 Unicode true
 Target amd64-unicode
@@ -102,7 +102,7 @@ LangString ImportCheck ${LANG_ENGLISH} "Import my old saved games"
 LangString PlayNow ${LANG_ENGLISH} "Play now"
 LangString Running ${LANG_ENGLISH} "The game is still running, or its folder cannot be changed. Close the game and click Retry."
 LangString ConfigError ${LANG_ENGLISH} "The settings of the Steam launcher could not be changed. Nothing was installed."
-LangString WrongVersion ${LANG_ENGLISH} "This version of Wolfenstein 3D is a prototype or was modified, so it cannot be used. Nothing was installed.$\r$\n$\r$\nThe full versions 1.1 to 1.4 and the shareware versions 1.0 to 1.4 work."
+LangString WrongVersion ${LANG_ENGLISH} "This version of Wolfenstein 3D is not known or was modified, so it cannot be used. Nothing was installed.$\r$\n$\r$\nThe full versions 1.1 to 1.4, the shareware versions 1.0 to 1.4, the prototypes from 1992 and the one of Rise of the Triad work."
 LangString CopyError ${LANG_ENGLISH} "The files of the game could not be copied. Nothing was installed."
 LangString RemoveSaves ${LANG_ENGLISH} "Do you also want to delete your saved games and settings of ${NAME}?"
 
@@ -432,6 +432,8 @@ FunctionEnd
 Function ${un}RemoveOwn
     Delete "$INSTDIR\wolf3dport.exe"
     Delete "$INSTDIR\wolf3dport-license.txt"
+    Delete "$INSTDIR\WOLF3D.EXE"
+    Delete "$INSTDIR\WOLF1V.EXE"
     !insertmacro DeleteData WL6
     !insertmacro DeleteData WL3
     !insertmacro DeleteData WL1
@@ -449,6 +451,10 @@ FunctionEnd
     Delete "$INSTDIR\VGADICT.${EXT}"
     Delete "$INSTDIR\AUDIOHED.${EXT}"
     Delete "$INSTDIR\AUDIOT.${EXT}"
+    Delete "$INSTDIR\HELPART.${EXT}"
+    Delete "$INSTDIR\ORDERART.${EXT}"
+    Delete "$INSTDIR\DEMO0.${EXT}"
+    Delete "$INSTDIR\DEMO1.${EXT}"
 !macroend
 !insertmacro RemoveOwn ""
 !insertmacro RemoveOwn "un."
@@ -457,6 +463,13 @@ FunctionEnd
 !macro CopyData NAME
     CopyFiles /SILENT "$Source\${NAME}.$Ext" "$INSTDIR\${NAME}.$Ext"
     SetFileAttributes "$INSTDIR\${NAME}.$Ext" NORMAL
+!macroend
+; Only some releases have these
+!macro CopyOptional FILE
+    ${If} ${FileExists} "$Source\${FILE}"
+        CopyFiles /SILENT "$Source\${FILE}" "$INSTDIR\${FILE}"
+        SetFileAttributes "$INSTDIR\${FILE}" NORMAL
+    ${EndIf}
 !macroend
 
 Section
@@ -511,22 +524,30 @@ Section
     ${Else}
         ${If} $Source != $INSTDIR
             ; Only one release at a time
+            Delete "$INSTDIR\WOLF3D.EXE"
+            Delete "$INSTDIR\WOLF1V.EXE"
             !insertmacro DeleteData WL6
             !insertmacro DeleteData WL3
             !insertmacro DeleteData WL1
             ClearErrors
             !insertmacro CopyData VSWAP
-            ${If} ${FileExists} "$Source\GAMEMAPS.$Ext"
-                !insertmacro CopyData GAMEMAPS
-            ${Else}
-                !insertmacro CopyData MAPTEMP
-            ${EndIf}
+            ; One of the two has the maps, the program finds out which
+            !insertmacro CopyOptional "GAMEMAPS.$Ext"
+            !insertmacro CopyOptional "MAPTEMP.$Ext"
             !insertmacro CopyData MAPHEAD
             !insertmacro CopyData VGAHEAD
             !insertmacro CopyData VGAGRAPH
             !insertmacro CopyData VGADICT
             !insertmacro CopyData AUDIOHED
             !insertmacro CopyData AUDIOT
+            ; These have the startup screen, the port has another one if they are missing
+            !insertmacro CopyOptional "WOLF3D.EXE"
+            !insertmacro CopyOptional "WOLF1V.EXE"
+            ; Texts and demos of the prototypes
+            !insertmacro CopyOptional "HELPART.$Ext"
+            !insertmacro CopyOptional "ORDERART.$Ext"
+            !insertmacro CopyOptional "DEMO0.$Ext"
+            !insertmacro CopyOptional "DEMO1.$Ext"
             ${If} ${Errors}
                 Call RemoveOwn
                 SetOutPath $TEMP
