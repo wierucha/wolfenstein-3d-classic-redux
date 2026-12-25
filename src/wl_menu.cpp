@@ -231,6 +231,9 @@ static int lastgameon;
 static boolean SettingsItems (const CP_iteminfo *items);
 static void MoveSlider (int which, int direction);
 static boolean QuickSave (void);
+static void EndLSAction (void);
+static boolean hidequickhints;     // they would look out from behind the box
+void DiskFlopAnim (int x, int y);        // wl_main.cpp
 static boolean QuickLoad (void);
 static boolean QuickSaveExists (void);
 static void DrawLSList (int loadsave);
@@ -784,8 +787,9 @@ CP_CheckQuick (ScanCode scancode)
             {
                 CA_CacheGrChunk (STARTFONT + 1);
                 fontnumber = 1;
-                Message (STR_SAVING "...");
+                DrawLSAction (1);
                 CP_SaveGame (1);
+                EndLSAction ();
                 fontnumber = 0;
             }
             else
@@ -1526,6 +1530,8 @@ DrawSoundMenu (void)
 //
 // DRAW LOAD/SAVE IN PROGRESS
 //
+static Uint64 lsactionstart;
+
 void
 DrawLSAction (int which)
 {
@@ -1534,6 +1540,9 @@ DrawLSAction (int which)
 #define LSA_W   130
 #define LSA_H   42
 
+    CA_CacheGrChunk (STARTFONT + 1);
+    CA_CacheGrChunk (C_DISKLOADING1PIC);
+    CA_CacheGrChunk (C_DISKLOADING2PIC);
     DrawWindow (LSA_X, LSA_Y, LSA_W, LSA_H, TEXTCOLOR);
     DrawOutline (LSA_X, LSA_Y, LSA_W, LSA_H, 0, HIGHLIGHT);
     VWB_DrawPic (LSA_X + 8, LSA_Y + 5, C_DISKLOADING1PIC);
@@ -1549,6 +1558,19 @@ DrawLSAction (int which)
         US_Print (STR_SAVING "...");
 
     VW_UpdateScreen ();
+    lsactionstart = SDL_GetTicks ();
+}
+
+// Saving and loading takes no time any more, so the disk goes on for a moment
+static void
+EndLSAction (void)
+{
+    while (SDL_GetTicks () - lsactionstart < 700)
+    {
+        DiskFlopAnim (LSA_X + 8, LSA_Y + 5);
+        SDL_PumpEvents ();
+        SDL_Delay (10);
+    }
 }
 
 
@@ -1586,7 +1608,11 @@ CP_LoadGame (int quick)
             file = fopen (loadpath, "rb");
             fseek (file, 32, SEEK_SET);
             loadedgame = true;
-            LoadTheGame (file, 0, 0);
+            DrawPlayBorder ();              // over the question
+            ThreeDRefresh ();
+            DrawLSAction (0);
+            LoadTheGame (file, LSA_X + 8, LSA_Y + 5);
+            EndLSAction ();
             loadedgame = false;
             fclose (file);
 
@@ -1632,6 +1658,7 @@ CP_LoadGame (int quick)
             loadedgame = true;
 
             LoadTheGame (file, LSA_X + 8, LSA_Y + 5);
+            EndLSAction ();
             fclose (file);
 
             StartGame = 1;
@@ -1988,8 +2015,13 @@ QuickSave (void)
         ok = false;
     else
     {
+        hidequickhints = true;
+        DrawMainMenu ();
+        hidequickhints = false;
+        DrawLSAction (1);
         fwrite (title, 1, 32, file);
-        SaveTheGame (file, 0, 0);
+        SaveTheGame (file, LSA_X + 8, LSA_Y + 5);
+        EndLSAction ();
         ok = !ferror (file);
         if (fclose (file) != 0)
             ok = false;
@@ -2042,9 +2074,14 @@ QuickSave (void)
         SaveGameQuick[slot] = number;
     }
 
-    Message (ok ? "Quick saved" : "Could not save");
-    SD_PlaySound (ok ? SHOOTSND : NOWAYSND);
-    SDL_Delay (ok ? 450 : 1500);
+    if (ok)
+        ShootSnd ();
+    else
+    {
+        Message ("Could not save");
+        SD_PlaySound (NOWAYSND);
+        SDL_Delay (1500);
+    }
     IN_ClearKeysDown ();
     return ok;
 }
@@ -2067,7 +2104,12 @@ QuickLoad (void)
 
     fseek (file, 32, SEEK_SET);
     loadedgame = true;
-    LoadTheGame (file, 0, 0);
+    hidequickhints = true;
+    DrawMainMenu ();                        // over the question
+    hidequickhints = false;
+    DrawLSAction (0);
+    LoadTheGame (file, LSA_X + 8, LSA_Y + 5);
+    EndLSAction ();
     fclose (file);
     ShootSnd ();
     return true;
@@ -2098,7 +2140,7 @@ DrawQuickHints (int which)
 {
     const int color = fontcolor, back = backcolor;
 
-    if (!IN_PadActive ())
+    if (!IN_PadActive () || hidequickhints)
         return;
 
     CA_CacheGrChunk (STARTFONT);
@@ -2157,7 +2199,7 @@ CP_SaveGame (int quick)
             SaveGameQuick[which] = 0;
             fwrite (input, 1, 32, file);
             fseek (file, 32, SEEK_SET);
-            SaveTheGame (file, 0, 0);
+            SaveTheGame (file, LSA_X + 8, LSA_Y + 5);
             fclose (file);
 
             return 1;
@@ -2244,6 +2286,7 @@ CP_SaveGame (int quick)
 
                 DrawLSAction (1);
                 SaveTheGame (file, LSA_X + 8, LSA_Y + 5);
+                EndLSAction ();
 
                 fclose (file);
 
@@ -5348,7 +5391,7 @@ Confirm (const char *string)
 // PRINT A MESSAGE IN A WINDOW
 //
 ////////////////////////////////////////////////////////////////////
-// A question has no room for a cursor, and the answers are in the middle of the last line.
+// The answers are in the middle of the last line.
 static void
 DrawMessage (const char *string, boolean question)
 {
@@ -5380,8 +5423,6 @@ DrawMessage (const char *string, boolean question)
     }
 
     const int lastw = w;
-    if (!question)
-        w += 10;
     if (w > mw)
         mw = w;
 

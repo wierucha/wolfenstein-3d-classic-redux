@@ -356,8 +356,11 @@ void NewGame (int difficulty,int episode)
 void DiskFlopAnim(int x,int y)
 {
     static int8_t which=0;
-    if (!x && !y)
+    static Uint64 last;
+    // As slow as a disk of 1992, see EndLSAction()
+    if ((!x && !y) || SDL_GetTicks() - last < 70)
         return;
+    last = SDL_GetTicks();
     VWB_DrawPic(x,y,C_DISKLOADING1PIC+which);
     VW_UpdateScreen();
     which^=1;

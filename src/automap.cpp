@@ -34,10 +34,38 @@ void Map_Look (void)
     if (demoplayback || gamestate.victoryflag)
         return;
 
-    for (int x = 0; x < MAPSIZE; x++)
-        for (int y = 0; y < MAPSIZE; y++)
-            seen[x][y] |= spotvis[x][y];
-    seen[player->tilex][player->tiley] = 1;
+    // A single ray can slip through the corner of a closed door and mark the room behind it. So only the
+    // tiles count that are connected with the player by other visible tiles.
+    static word next[MAPSIZE * MAPSIZE];
+    static byte done[MAPSIZE][MAPSIZE];
+    int count = 0;
+
+    memset (done, 0, sizeof(done));
+    done[player->tilex][player->tiley] = 1;
+    next[count++] = player->tilex * MAPSIZE + player->tiley;
+    for (int i = 0; i < count; i++)
+    {
+        static const int steps[4][2] = { {1, 0}, {-1, 0}, {0, 1}, {0, -1} };
+        const int x = next[i] / MAPSIZE, y = next[i] % MAPSIZE;
+
+        seen[x][y] = 1;
+        for (int j = 0; j < 4; j++)
+        {
+            const int newx = x + steps[j][0], newy = y + steps[j][1];
+
+            if (newx < 0 || newy < 0 || newx >= MAPSIZE || newy >= MAPSIZE || done[newx][newy] || !spotvis[newx][newy]
+                || (tilemap[newx][newy] & 0x80 && !doorposition[tilemap[newx][newy] & 0x7f]))
+                continue;
+            done[newx][newy] = 1;
+            next[count++] = newx * MAPSIZE + newy;
+        }
+    }
+}
+
+// Floor that was seen. The place of a door does not count, only what is behind it when it is open.
+static boolean floorseen (int x, int y)
+{
+    return seen[x][y] && !tilemap[x][y];
 }
 
 // The map is at the end of saved games, those without one are still valid.
@@ -123,7 +151,7 @@ static boolean nextto (int x, int y)
 {
     for (int i = x - 1; i <= x + 1; i++)
         for (int j = y - 1; j <= y + 1; j++)
-            if (i >= 0 && j >= 0 && i < MAPSIZE && j < MAPSIZE && seen[i][j])
+            if (i >= 0 && j >= 0 && i < MAPSIZE && j < MAPSIZE && floorseen (i, j))
                 return true;
     return false;
 }
@@ -135,11 +163,14 @@ static void fitmap (void)
 
     for (int x = 0; x < MAPSIZE; x++)
         for (int y = 0; y < MAPSIZE; y++)
-            if (seen[x][y])
+            if (floorseen (x, y))
             {
                 x1 = SDL_min (x1, x - 1), x2 = SDL_max (x2, x + 1);
                 y1 = SDL_min (y1, y - 1), y2 = SDL_max (y2, y + 1);
             }
+
+    if (x2 < x1)                                // in a door at the start of an old saved game
+        x1 = player->tilex - 1, x2 = x1 + 2, y1 = player->tiley - 1, y2 = y1 + 2;
 
     zoom = SDL_min (MAPAREA / SDL_max (x2 - x1 + 1, y2 - y1 + 1), MAXZOOM);
     left = MAPLEFT + (MAPAREA - (x1 + x2 + 1) * zoom) / 2;
