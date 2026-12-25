@@ -62,7 +62,7 @@ static const char defaultsettings[] =
     "; 1 = only one digitized sound at a time, like in 1992\r\n"
     "onesound=0\r\n"
     "\r\n"
-    "; Not in the original, 1 = on: map with Tab or the right stick, counter of kills, secrets and treasure,\r\n"
+    "; Not in the original, 1 = on: map with Tab or up on the directional pad, counter of kills, secrets and treasure,\r\n"
     "; easier pickups\r\n"
     "map=0\r\n"
     "counter=0\r\n"

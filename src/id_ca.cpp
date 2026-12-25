@@ -1275,6 +1275,12 @@ void CA_ReloadMaps (void)
     mapon = -1;
 }
 
+bool CA_LevelExists (int level)
+{
+    return level >= 0 && level < NUMMAPS && mapheaderseg[level] && mapheaderseg[level]->width == MAPSIZE
+           && mapheaderseg[level]->height == MAPSIZE;
+}
+
 // Reads the walls of a level from the maps with this extension, without a change of anything else.
 bool CA_ReadWalls (const char *ext, int level, word *walls)
 {

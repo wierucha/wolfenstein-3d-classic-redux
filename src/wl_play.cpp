@@ -60,9 +60,9 @@ int buttonscan[NUMBUTTONS] = { sc_Control, sc_Alt, sc_RShift, sc_Space, sc_1, sc
 int buttonmouse[4] = { bt_attack, bt_strafe, bt_use, bt_nobutton };
 int buttonjoy[32] = {
     // A, B, X, Y, LB, RB, LT, RT
-    bt_use, bt_nobutton, bt_use, bt_nextweapon, bt_prevweapon, bt_nextweapon, bt_nobutton, bt_attack,
+    bt_use, bt_nobutton, bt_use, bt_nobutton, bt_prevweapon, bt_nextweapon, bt_nobutton, bt_attack,
     // Back, Start, LS, RS, Up, Right, Down, Left
-    bt_pause, bt_esc, bt_nobutton, bt_nobutton, bt_readyknife, bt_readypistol, bt_readymachinegun, bt_readychaingun,
+    bt_pause, bt_esc, bt_nobutton, bt_nobutton, bt_nobutton, bt_nobutton, bt_nobutton, bt_nobutton,     // the last four: padkeys.cpp
     bt_nobutton, bt_nobutton, bt_nobutton, bt_nobutton, bt_nobutton, bt_nobutton, bt_nobutton, bt_nobutton,
     bt_nobutton, bt_nobutton, bt_nobutton, bt_nobutton, bt_nobutton, bt_nobutton, bt_nobutton, bt_nobutton
 };
@@ -700,6 +700,11 @@ void CheckKeys (void)
         lasttimecount = GetTimeCount();
         return;
     }
+
+    if (Pad_CheckKeys ())
+        return;
+    if (playstate == ex_warped)
+        return;
 
     if (ROTT && !Keyboard[sc_Tab])
         Rott_CheckKeys ();

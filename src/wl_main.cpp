@@ -167,6 +167,12 @@ void ReadConfig(void)
         read2(file,buttonscan,sizeof(buttonscan));
         read2(file,buttonmouse,sizeof(buttonmouse));
         read2(file,buttonjoy,sizeof(buttonjoy));
+        // Before 1.2.0 Y and the directional pad changed the weapon as well, now they have other uses.
+        if (buttonjoy[3] == bt_nextweapon && buttonjoy[5] == bt_nextweapon)
+            buttonjoy[3] = bt_nobutton;
+        for (int i = 12; i < 16; i++)
+            if (buttonjoy[i] >= bt_readyknife && buttonjoy[i] <= bt_readychaingun)
+                buttonjoy[i] = bt_nobutton;
 
         read2(file,&viewsize,sizeof(viewsize));
         read2(file,&mouseadjustment,sizeof(mouseadjustment));

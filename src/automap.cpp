@@ -12,7 +12,6 @@
 #define MAXZOOM     6
 #define TEXTLEFT    204
 #define TEXTW       112
-#define MAPBUTTON   (1 << 11)   // right stick
 
 #define BLACK       0
 #define DARKGRAY    0x1c
@@ -273,8 +272,7 @@ static void drawmap (boolean padhints)
 boolean Map_KeyPressed (void)
 {
     static boolean held;
-    const boolean pressed = (Keyboard[sc_Tab] && !DebugOk)
-                            || (joystickenabled && buttonjoy[11] == bt_nobutton && (IN_JoyButtons () & MAPBUTTON));
+    const boolean pressed = Keyboard[sc_Tab] && !DebugOk;
     const boolean open = port_map && pressed && !held && !demoplayback && !gamestate.victoryflag;
 
     held = pressed;
@@ -334,17 +332,20 @@ void Map_Show (void)
     lasttimecount = GetTimeCount ();
 }
 
-// In the corner of the view
-void DrawCounter (void)
+static char notice[40];
+static Uint64 noticestart;
+
+// Shows a line in the corner of the view for a moment
+void Notice (const char *text)
 {
-    if (demoplayback || gamestate.victoryflag || !ingame)
-        return;
+    snprintf (notice, sizeof(notice), "%s", text);
+    noticestart = 0;
+}
 
-    char text[64];
-    const int x = (viewscreenx - (int) screenXofs) / (int) scaleFactor + 3, y = viewscreeny / (int) scaleFactor + 2;
+static void drawcorner (const char *text, int line)
+{
+    const int x = (viewscreenx - (int) screenXofs) / (int) scaleFactor + 3, y = viewscreeny / (int) scaleFactor + 2 + line * 10;
 
-    snprintf (text, sizeof(text), "K %d/%d  S %d/%d  T %d/%d", gamestate.killcount, gamestate.killtotal,
-              gamestate.secretcount, gamestate.secrettotal, gamestate.treasurecount, gamestate.treasuretotal);
     CA_CacheGrChunk (STARTFONT);
     fontnumber = 0;
     for (int i = 0; i < 2; i++)
@@ -354,4 +355,28 @@ void DrawCounter (void)
         py = y + 1 - i;
         VWB_DrawPropString (text);
     }
+}
+
+// In the corner of the view, with the notice below
+void DrawCounter (void)
+{
+    if (demoplayback || gamestate.victoryflag || !ingame)
+        return;
+
+    if (notice[0])
+    {
+        if (!noticestart)
+            noticestart = SDL_GetTicks ();
+        if (SDL_GetTicks () - noticestart < 1500)
+            drawcorner (notice, port_counter);
+        else
+            notice[0] = '\0';
+    }
+    if (!port_counter)
+        return;
+
+    char text[64];
+    snprintf (text, sizeof(text), "K %d/%d  S %d/%d  T %d/%d", gamestate.killcount, gamestate.killtotal,
+              gamestate.secretcount, gamestate.secrettotal, gamestate.treasurecount, gamestate.treasuretotal);
+    drawcorner (text, 0);
 }

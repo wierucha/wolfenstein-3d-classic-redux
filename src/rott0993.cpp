@@ -4,6 +4,7 @@
 // and the ceiling, the pictures and the last maps.
 
 #include "wl_def.h"
+#include "port.h"
 
 #define NUMPLANEPAGES 105               // the pages the keys go through, all are walls
 
@@ -92,6 +93,14 @@ void Rott_CheckKeys (void)
     for (int i = 0; i < 4; i++)
         if (pressed (modekeys[i]))
             planemode = i;
+}
+
+void Rott_NextPlaneMode (void)
+{
+    static const char *const names[4] = { "Textures on floor and ceiling", "Texture on floor", "Texture on ceiling", "No textures" };
+
+    planemode = (planemode + 1) % 4;
+    Notice (names[planemode]);
 }
 
 // One row above and one below the horizon at a time, both are equally far away

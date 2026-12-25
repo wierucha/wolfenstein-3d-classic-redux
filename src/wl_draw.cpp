@@ -1657,8 +1657,7 @@ void    ThreeDRefresh (void)
     vbuf = NULL;
 
     Map_Look ();
-    if (port_counter)
-        DrawCounter ();
+    DrawCounter ();
 
 //
 // show screen and time last cycle

@@ -228,6 +228,8 @@ static boolean menupadcancel;
 enum { MENU_RENAME = -5, MENU_DELETE = -4, MENU_QUICKSAVE = -3, MENU_QUICKLOAD = -2 };
 static void DrawQuickHints (int which);
 static int lastgameon;
+static boolean SettingsItems (const CP_iteminfo *items);
+static void MoveSlider (int which, int direction);
 static boolean QuickSave (void);
 static boolean QuickLoad (void);
 static boolean QuickSaveExists (void);
@@ -3970,46 +3972,21 @@ DrawChangeView (int view)
 
 ////////////////////////////////////////////////////////////////////
 //
-// DETAIL AND FULLSCREEN
+// SETTINGS: DISPLAY, VOLUME AND GAMEPLAY
+//
+// The distances of the gun, the lamps and the text are the ones of the main menu and the control menu.
+// The box below explains the selected line.
 //
 ////////////////////////////////////////////////////////////////////
-#define DSP_X   56
-#define DSP_Y   80
-#define DSP_W   224
-#define DSP_H   (13 * lengthof(DspMenu) + 6)
-#define DSP_HELPY (DSP_Y + 13 * lengthof(DspMenu) + 5)
+#define SET_TITLEY  55
+#define SET_HELPY   141
+#define SET_HELPH   29
+#define SET_BARX    180
+#define SET_LAMP    32
+#define SET_INDENT  56
+#define SET_BARW    100
 
-// The picture is drawn with so many times the detail of the original 320x200.
-static const struct { unsigned scale; const char *name, *help; } details[] = {
-    {1, "Original", "Big pixels, just like in 1992"},
-    {2, "Medium", "A bit sharper than in 1992"},
-    {4, "High", "Sharp walls and distant enemies"},
-    {6, "Maximum", "The sharpest picture"}
-};
-
-enum { DSP_DETAIL, DSP_FULLSCREEN, DSP_WIDESCREEN, DSP_SMOOTH };
-
-static CP_itemtype DspMenu[] = {
-    {1, "", 0},
-    {1, "Fullscreen", 0},
-    {1, "Widescreen", 0},
-    {1, "Smooth Motion", 0}
-};
-
-static CP_iteminfo DspItems = { DSP_X, DSP_Y, lengthof(DspMenu), 0, 52 };
-
-// The settings file allows the steps between as well.
-static int
-CurrentDetail (void)
-{
-    int i = lengthof(details) - 1;
-
-    while (i > 0 && details[i].scale > scaleFactor)
-        i--;
-    return i;
-}
-
-// Title and frame of the screens that the original does not have
+// Title of the screens that the original does not have
 static void
 DrawExtraScreen (const char *title, int titley, int x, int y, int w, int h)
 {
@@ -4028,266 +4005,288 @@ DrawExtraScreen (const char *title, int titley, int x, int y, int w, int h)
     SETFONTCOLOR (TEXTCOLOR, BKGDCOLOR);
 }
 
+// One line of the explanation in the small font. A line that is too long is cut, it must never stop the game.
 static void
-DrawToggle (const CP_iteminfo *items, int row, boolean on)
+DrawHelpLine (int line, const char *text, boolean lit)
 {
-    VWB_DrawPic (items->x + 24, items->y + row * 13 + 2, on ? C_SELECTEDPIC : C_NOTSELECTEDPIC);
+    char buffer[80];
+    word w, h;
+
+    snprintf (buffer, sizeof(buffer), "%s", text);
+    fontnumber = 0;
+    for (USL_MeasureString (buffer, &w, &h); w > CTL_W - 12 && buffer[0]; USL_MeasureString (buffer, &w, &h))
+        buffer[strlen (buffer) - 1] = '\0';
+
+    SETFONTCOLOR (lit ? READCOLOR : TEXTCOLOR, BKGDCOLOR);
+    PrintX = CTL_X - 8 + (CTL_W - w) / 2;
+    PrintY = SET_HELPY + 4 + line * 11;
+    US_Print (buffer);
+    fontnumber = 1;
 }
 
-// Explains the selected line
 static void
-DrawDisplayHelp (int which)
+DrawHelp (const char *first, const char *second, boolean firstlit, boolean secondlit)
 {
     const int color = fontcolor, back = backcolor;
-    const char *text = "";
 
-    switch (which)
-    {
-        case DSP_DETAIL:     text = details[CurrentDetail ()].help; break;
-        case DSP_FULLSCREEN: text = fullscreen ? "Fills the whole screen" : "Shows the game in a window"; break;
-        case DSP_WIDESCREEN: text = port_widescreen ? "Shows more at the sides" : "Original shape of the picture"; break;
-        case DSP_SMOOTH:     text = port_smooth ? "Movement looks smoother" : "Movement looks like in 1992"; break;
-    }
-
-    VWB_Bar (DSP_X - 7, DSP_HELPY, DSP_W - 2, 11, BKGDCOLOR);
-    fontnumber = 0;
-    SETFONTCOLOR (READCOLOR, BKGDCOLOR);
-    WindowX = DSP_X - 8;
-    WindowW = DSP_W;
-    PrintY = DSP_HELPY;
-    US_CPrint (text);
-    fontnumber = 1;
+    VWB_Bar (CTL_X - 7, SET_HELPY + 1, CTL_W - 2, SET_HELPH - 2, BKGDCOLOR);
+    DrawHelpLine (0, first, firstlit);
+    DrawHelpLine (1, second, secondlit);
     SETFONTCOLOR (color, back);
 }
 
-static void
-DrawDisplayMenu (void)
+enum { SET_SWITCH, SET_SLIDER, SET_DETAIL };
+
+struct setting_t
 {
-    DrawExtraScreen ("Display", DSP_Y - 24, DSP_X - 8, DSP_Y - 4, DSP_W, DSP_H + 18);
+    const char *title, *key;
+    int kind;
+    const char *on, *off;       // for a slider and the detail two lines that are always the same
+};
 
-    snprintf (DspMenu[DSP_DETAIL].string, sizeof(DspMenu[0].string), "Detail: %s", details[CurrentDetail ()].name);
-    DrawMenu (&DspItems, DspMenu);
-    DrawToggle (&DspItems, DSP_FULLSCREEN, fullscreen);
-    DrawToggle (&DspItems, DSP_WIDESCREEN, port_widescreen);
-    DrawToggle (&DspItems, DSP_SMOOTH, port_smooth);
+struct settingscreen_t
+{
+    const char *title;
+    const setting_t *settings;
+    CP_itemtype *menu;
+    CP_iteminfo items;
+};
 
-    DrawMenuGun (&DspItems);
-    DrawDisplayHelp (DspItems.curpos);
+// The picture is drawn with so many times the detail of the original 320x200.
+static const struct { unsigned scale; const char *name, *help; } details[] = {
+    {1, "Original", "Original: big pixels, exactly like in 1992."},
+    {2, "Medium", "Medium: smaller pixels than in 1992."},
+    {4, "High", "High: sharp walls and distant enemies."},
+    {6, "Maximum", "Maximum: the sharpest picture."}
+};
+
+static const setting_t displaysettings[] = {
+    {"Detail", "scale", SET_DETAIL, "", ""},
+    {"Fullscreen", "fullscreen", SET_SWITCH, "The game fills the whole screen.", "The game runs in a window."},
+    {"Widescreen", "widescreen", SET_SWITCH, "You see more on the left and right.", "Original shape, with empty sides."},
+    {"Smooth Motion", "smooth", SET_SWITCH, "Movement is as smooth as possible.", "Movement is less smooth, like in 1992."}
+};
+
+static const setting_t volumesettings[] = {
+    {"Effects", "soundvolume", SET_SLIDER, "How loud shots, voices and doors are.", ""},
+    {"Music", "musicvolume", SET_SLIDER, "How loud the music is.", ""},
+    {"One Sound at a Time", "onesound", SET_SWITCH, "A new sound stops the last one.",
+     "You hear shots and voices together."}
+};
+
+static const setting_t gameplaysettings[] = {
+    {"Map", "map", SET_SWITCH, "", "There is no map, like in 1992."},
+    {"Counter", "counter", SET_SWITCH, "Kills, secrets and treasure on screen.", "They appear only after a floor."},
+    {"Easier Pickups", "easypickups", SET_SWITCH, "You take an item when you touch it.", "You must also look at it, like in 1992."},
+    {"Wall Bump Sound", "bumpsound", SET_SWITCH, "You hear it when you walk into a wall.", "Walking into a wall is silent."}
+};
+
+static CP_itemtype DisplayMenu[lengthof(displaysettings)], VolumeMenu[lengthof(volumesettings)],
+    GameplayMenu[lengthof(gameplaysettings)];
+
+static settingscreen_t settingscreens[] = {
+    {"Display", displaysettings, DisplayMenu, { 64, CTL_Y, lengthof(displaysettings), 0, SET_INDENT }},
+    {"Volume", volumesettings, VolumeMenu, { 48, CTL_Y, lengthof(volumesettings), 0, SET_INDENT }},
+    {"Gameplay", gameplaysettings, GameplayMenu, { 64, CTL_Y, lengthof(gameplaysettings), 0, SET_INDENT }}
+};
+static settingscreen_t *settingscreen;          // the one that is open
+
+static int *
+SettingValue (const setting_t &setting)
+{
+    static const struct { const char *key; int *value; } values[] = {
+        {"widescreen", &port_widescreen}, {"smooth", &port_smooth}, {"soundvolume", &port_soundvolume},
+        {"musicvolume", &port_musicvolume}, {"onesound", &port_onesound}, {"map", &port_map},
+        {"counter", &port_counter}, {"easypickups", &port_easypickups}, {"bumpsound", &port_bumpsound}
+    };
+
+    for (size_t i = 0; i < lengthof(values); i++)
+        if (!strcmp (values[i].key, setting.key))
+            return values[i].value;
+    return NULL;
+}
+
+static boolean
+SettingOn (const setting_t &setting)
+{
+    const int *const value = SettingValue (setting);
+
+    return value ? *value != 0 : fullscreen;
+}
+
+// The settings file allows the steps between as well.
+static int
+CurrentDetail (void)
+{
+    int i = lengthof(details) - 1;
+
+    while (i > 0 && details[i].scale > scaleFactor)
+        i--;
+    return i;
+}
+
+static void
+DrawSettingHelp (int which)
+{
+    const setting_t &setting = settingscreen->settings[which];
+    const boolean pad = IN_PadActive ();
+    char on[80], off[80];
+
+    if (setting.kind == SET_DETAIL)
+    {
+        DrawHelp (details[CurrentDetail ()].help, pad ? "Press " PAD_A " for the next one." : "Press Enter for the next one.", true, false);
+        return;
+    }
+    if (setting.kind == SET_SLIDER)
+    {
+        DrawHelp (setting.on, pad ? "Left and right change it." : "The left and right arrows change it.", true, false);
+        return;
+    }
+
+    const char *text = setting.on;
+    if (!strcmp (setting.key, "map"))
+        text = pad ? "Press \xec to see a map." : "Press Tab to see a map.";
+    snprintf (on, sizeof(on), "On: %s", text);
+    snprintf (off, sizeof(off), "Off: %s", setting.off);
+    DrawHelp (on, off, true, false);
+}
+
+static void
+DrawSettingValue (int which)
+{
+    const setting_t &setting = settingscreen->settings[which];
+    const int y = CTL_Y + which * 13;
+
+    if (setting.kind == SET_SWITCH)
+        VWB_DrawPic (settingscreen->items.x + SET_LAMP, y + 2, SettingOn (setting) ? C_SELECTEDPIC : C_NOTSELECTEDPIC);
+    else if (setting.kind == SET_SLIDER)
+    {
+        // Like the one for the mouse
+        const int left = SET_BARX + *SettingValue (setting) * (SET_BARW - 12) / 100;
+
+        VWB_Bar (SET_BARX, y + 2, SET_BARW, 9, TEXTCOLOR);
+        DrawOutline (SET_BARX, y + 2, SET_BARW, 9, 0, HIGHLIGHT);
+        DrawOutline (left, y + 2, 12, 9, 0, READCOLOR);
+        VWB_Bar (left + 1, y + 3, 11, 8, READHCOLOR);
+    }
+}
+
+static boolean
+SettingsItems (const CP_iteminfo *items)
+{
+    return settingscreen && items == &settingscreen->items;
+}
+
+// Called by HandleMenu while left or right is held
+static void
+MoveSlider (int which, int direction)
+{
+    const setting_t &setting = settingscreen->settings[which];
+    int *const value = SettingValue (setting);
+
+    if (setting.kind != SET_SLIDER || *value + direction * 10 < 0 || *value + direction * 10 > 100)
+        return;
+
+    *value += direction * 10;
+    Port_SaveSetting (setting.key, *value);
+    DrawSettingValue (which);
+    SD_PlaySound (MOVEGUN1SND);
+    VW_UpdateScreen ();
+    TicDelay (12);
+}
+
+static void
+DrawSettingScreen (void)
+{
+    CP_iteminfo &items = settingscreen->items;
+
+    DrawExtraScreen (settingscreen->title, SET_TITLEY, CTL_X - 8, CTL_Y - 5, CTL_W, items.amount * 13 + 8);
+    DrawWindow (CTL_X - 8, SET_HELPY, CTL_W, SET_HELPH, BKGDCOLOR);
+
+    for (int i = 0; i < items.amount; i++)
+    {
+        const setting_t &setting = settingscreen->settings[i];
+
+        settingscreen->menu[i].active = 1;
+        if (setting.kind == SET_DETAIL)
+            snprintf (settingscreen->menu[i].string, sizeof(settingscreen->menu[i].string), "%s: %s",
+                      setting.title, details[CurrentDetail ()].name);
+        else
+            strcpy (settingscreen->menu[i].string, setting.title);
+    }
+    DrawMenu (&items, settingscreen->menu);
+    for (int i = 0; i < items.amount; i++)
+        DrawSettingValue (i);
+
+    DrawMenuGun (&items);
+    DrawSettingHelp (items.curpos);
     VW_UpdateScreen ();
 }
 
-int
-CP_Display (int)
+static void
+RunSettingScreen (int screen)
 {
     int which;
 
+    settingscreen = &settingscreens[screen];
     CA_CacheGrChunk (STARTFONT);
-
-    DrawDisplayMenu ();
+    DrawSettingScreen ();
     MenuFadeIn ();
     WaitKeyUp ();
 
-    while ((which = HandleMenu (&DspItems, DspMenu, DrawDisplayHelp)) >= 0)
+    while ((which = HandleMenu (&settingscreen->items, settingscreen->menu, DrawSettingHelp)) >= 0)
     {
-        switch (which)
+        const setting_t &setting = settingscreen->settings[which];
+
+        if (setting.kind == SET_SLIDER)
+            continue;
+        if (setting.kind == SET_DETAIL)
         {
-            case DSP_DETAIL:
-                port_scale = details[(CurrentDetail () + 1) % lengthof(details)].scale;
-                VL_SetResolution (port_scale);
-                Port_SaveSetting ("scale", port_scale);
-                break;
-
-            case DSP_FULLSCREEN:
-                IN_ToggleFullScreen ();
-                Port_SaveSetting ("fullscreen", fullscreen);
-                break;
-
-            case DSP_WIDESCREEN:
-                port_widescreen = !port_widescreen;
-                VL_SetResolution (scaleFactor);
-                Port_SaveSetting ("widescreen", port_widescreen);
-                break;
-
-            case DSP_SMOOTH:
-                port_smooth = !port_smooth;
-                Port_SaveSetting ("smooth", port_smooth);
-                break;
+            port_scale = details[(CurrentDetail () + 1) % lengthof(details)].scale;
+            VL_SetResolution (port_scale);
+            Port_SaveSetting (setting.key, port_scale);
         }
-        DrawDisplayMenu ();
+        else if (!strcmp (setting.key, "fullscreen"))
+        {
+            IN_ToggleFullScreen ();
+            Port_SaveSetting (setting.key, fullscreen);
+        }
+        else
+        {
+            int *const value = SettingValue (setting);
+
+            *value = !*value;
+            Port_SaveSetting (setting.key, *value);
+            if (value == &port_widescreen)
+                VL_SetResolution (scaleFactor);
+        }
+        DrawSettingScreen ();
         ShootSnd ();
         WaitKeyUp ();
     }
 
     MenuFadeOut ();
-
-
-    return 0;
-}
-
-
-////////////////////////////////////////////////////////////////////
-//
-// GAMEPLAY AND SOUND OPTIONS
-//
-////////////////////////////////////////////////////////////////////
-#define OPT_X       40
-#define OPT_ROW     15
-#define OPT_BARX    176
-#define OPT_BARW    100
-
-// Switches, or sliders for a percentage
-struct portoption_t
-{
-    const char *title, *key;
-    int *value;
-    boolean slider;
-    const char *on, *off;       // explanations, %s is the button for the map
-};
-
-static const portoption_t gameoptions[] = {
-    {"Map", "map", &port_map, false, "%s shows where you have been", "No map, like in 1992"},
-    {"Counter", "counter", &port_counter, false, "Shows kills, secrets and treasure", "Only shown after a floor, like in 1992"},
-    {"Easier Pickups", "easypickups", &port_easypickups, false, "Just step on items to take them",
-     "Items must be in front of you, like in 1992"},
-    {"Wall Bump Sound", "bumpsound", &port_bumpsound, false, "You hear it when you walk into a wall",
-     "No sound when you walk into a wall"}
-};
-
-static const portoption_t soundoptions[] = {
-    {"Effects", "soundvolume", &port_soundvolume, true, "Volume of the sound effects", ""},
-    {"Music", "musicvolume", &port_musicvolume, true, "Volume of the music", ""},
-    {"One Sound at a Time", "onesound", &port_onesound, false, "Sounds cut each other off, like in 1992",
-     "Voices and shots are heard together"}
-};
-
-static void
-DrawPortOptions (const portoption_t *options, int count, int top, int selected)
-{
-    for (int i = 0; i < count; i++)
-    {
-        const portoption_t &o = options[i];
-        const int y = top + i * OPT_ROW;
-
-        VWB_Bar (OPT_X - 28, y - 1, 296, OPT_ROW, BKGDCOLOR);
-        SETFONTCOLOR (i == selected ? HIGHLIGHT : TEXTCOLOR, BKGDCOLOR);
-        fontnumber = 1;
-        PrintX = OPT_X + (o.slider ? 8 : 32);
-        PrintY = y;
-        US_Print (o.title);
-
-        if (o.slider)
-        {
-            const int fill = *o.value * (OPT_BARW - 12) / 100;
-
-            VWB_Bar (OPT_BARX, y + 2, OPT_BARW, 9, TEXTCOLOR);
-            DrawOutline (OPT_BARX, y + 2, OPT_BARW, 9, 0, HIGHLIGHT);
-            DrawOutline (OPT_BARX + fill, y + 2, 12, 9, 0, READCOLOR);
-            VWB_Bar (OPT_BARX + fill + 1, y + 3, 11, 8, READHCOLOR);
-        }
-        else
-            VWB_DrawPic (OPT_X + 8, y + 2, *o.value ? C_SELECTEDPIC : C_NOTSELECTEDPIC);
-    }
-    VWB_DrawPic (OPT_X - 24, top + selected * OPT_ROW - 1, C_CURSOR1PIC);
-
-    char help[80];
-    const portoption_t &o = options[selected];
-    const int y = top + count * OPT_ROW + 6;
-
-    snprintf (help, sizeof(help), *o.value || o.slider ? o.on : o.off, IN_PadActive () ? "Clicking the right stick" : "The Tab key");
-    VWB_Bar (OPT_X - 28, y, 296, 11, BKGDCOLOR);
-    fontnumber = 0;
-    SETFONTCOLOR (READCOLOR, BKGDCOLOR);
-    WindowX = 0;
-    WindowW = 320;
-    PrintY = y;
-    US_CPrint (help);
-    fontnumber = 1;
-}
-
-static void
-PortOptions (const char *title, const portoption_t *options, int count, int *selected)
-{
-    const int height = count * OPT_ROW + 22, top = 72 + (112 - height) / 3;
-    ControlInfo ci;
-    boolean padhints = IN_PadActive ();
-
-    CA_CacheGrChunk (STARTFONT);
-    DrawExtraScreen (title, top - 20, OPT_X - 32, top - 5, 304, height);
-    DrawPortOptions (options, count, top, *selected);
-    VW_UpdateScreen ();
-    MenuFadeIn ();
-    WaitKeyUp ();
-
-    while (1)
-    {
-        VWB_RefreshFooter ();
-        VW_UpdateScreen ();
-        SDL_Delay (5);
-        ReadAnyControl (&ci);
-
-        if (ci.button1 || Keyboard[sc_Escape])
-            break;
-
-        const portoption_t &o = options[*selected];
-        const int change = ci.dir == dir_East ? 1 : ci.dir == dir_West ? -1 : 0;
-        const boolean confirm = ci.button0 || Keyboard[sc_Enter] || Keyboard[sc_Space];
-
-        if (padhints != IN_PadActive ())
-        {
-            padhints = IN_PadActive ();
-            DrawPortOptions (options, count, top, *selected);
-        }
-
-        if (ci.dir == dir_North || ci.dir == dir_South)
-        {
-            *selected = (*selected + (ci.dir == dir_South ? 1 : count - 1)) % count;
-            DrawPortOptions (options, count, top, *selected);
-            SD_PlaySound (MOVEGUN1SND);
-            TicDelay (20);
-        }
-        else if (o.slider && change)
-        {
-            const int value = *o.value + change * 10;
-
-            if (value >= 0 && value <= 100)
-            {
-                *o.value = value;
-                Port_SaveSetting (o.key, value);
-                DrawPortOptions (options, count, top, *selected);
-                SD_PlaySound (MOVEGUN1SND);
-            }
-            TicDelay (12);
-        }
-        else if (!o.slider && confirm)
-        {
-            *o.value = !*o.value;
-            Port_SaveSetting (o.key, *o.value);
-            DrawPortOptions (options, count, top, *selected);
-            ShootSnd ();
-            WaitKeyUp ();
-        }
-    }
-
-    SD_PlaySound (ESCPRESSEDSND);
-    WaitKeyUp ();
-    MenuFadeOut ();
+    settingscreen = NULL;
 }
 
 static int
-CP_Gameplay (int)
+CP_Display (int)
 {
-    static int selected;
-
-    PortOptions ("Gameplay", gameoptions, lengthof(gameoptions), &selected);
+    RunSettingScreen (0);
     return 0;
 }
 
 static int
 CP_Volume (int)
 {
-    static int selected;
+    RunSettingScreen (1);
+    return 0;
+}
 
-    PortOptions ("Volume", soundoptions, lengthof(soundoptions), &selected);
+static int
+CP_Gameplay (int)
+{
+    RunSettingScreen (2);
     return 0;
 }
 
@@ -4299,13 +4298,38 @@ static CP_itemtype SetMenu[] = {
     {1, "Gameplay", CP_Gameplay}
 };
 
-static CP_iteminfo SetItems = { 112, 96, lengthof(SetMenu) - 1, 0, 24 };
+static CP_iteminfo SetItems = { MENU_X + 24, CTL_Y, lengthof(SetMenu) - 1, 0, 24 };
+
+static void
+DrawSettingsHelp (int which)
+{
+    static const char *const help[][2] = {
+        {"The size of the picture on the screen.", ""},
+        {"Detail, fullscreen, widescreen and", "smooth motion."},
+        {"How loud the effects and the music are.", ""},
+        {"Map, counter, easier pickups and", "the sound of walls."}
+    };
+    const char *const *const lines = help[which + (HaveHelpText () ? 0 : 1)];
+
+    // The directional pad has some of these during the game
+    if (IN_PadActive () && which == SetItems.amount - 1)
+    {
+        char first[60], second[60];
+
+        Pad_Help (first, second, sizeof(first));
+        DrawHelp (first, second, true, true);
+        return;
+    }
+    DrawHelp (lines[0], lines[1], true, true);
+}
 
 static void
 DrawSettingsMenu (void)
 {
-    DrawExtraScreen ("Settings", SetItems.y - 24, SetItems.x - 8, SetItems.y - 4, HaveHelpText () ? 132 : 112, 13 * SetItems.amount + 6);
+    DrawExtraScreen ("Settings", SET_TITLEY, MENU_X - 8, CTL_Y - 5, MENU_W, 13 * SetItems.amount + 8);
+    DrawWindow (CTL_X - 8, SET_HELPY, CTL_W, SET_HELPH, BKGDCOLOR);
     DrawMenu (&SetItems, &SetMenu[HaveHelpText () ? 0 : 1]);
+    DrawSettingsHelp (SetItems.curpos);
     VW_UpdateScreen ();
 }
 
@@ -4315,6 +4339,7 @@ CP_Settings (int)
     // Spear of Destiny keeps these with the graphics of other menus.
     CA_CacheGrChunk (C_SELECTEDPIC);
     CA_CacheGrChunk (C_NOTSELECTEDPIC);
+    CA_CacheGrChunk (STARTFONT);
 
     // HandleMenu runs the chosen screen and fades out before it.
     do
@@ -4323,7 +4348,7 @@ CP_Settings (int)
         MenuFadeIn ();
         WaitKeyUp ();
     }
-    while (HandleMenu (&SetItems, &SetMenu[HaveHelpText () ? 0 : 1], NULL) >= 0);
+    while (HandleMenu (&SetItems, &SetMenu[HaveHelpText () ? 0 : 1], DrawSettingsHelp) >= 0);
     MenuFadeOut ();
 
     if (gamelayout->spear)
@@ -4914,6 +4939,8 @@ HandleMenu (CP_iteminfo * item_i, CP_itemtype * items, void (*routine) (int w))
         // GET INPUT
         //
         ReadAnyControl (&ci);
+        if (SettingsItems (item_i) && (ci.dir == dir_East || ci.dir == dir_West))
+            MoveSlider (which, ci.dir == dir_East ? 1 : -1);
         switch (ci.dir)
         {
                 ////////////////////////////////////////////////

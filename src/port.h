@@ -42,6 +42,12 @@ boolean Map_KeyPressed (void);
 void Map_Save (FILE *file);
 void Map_Load (FILE *file);
 void DrawCounter (void);
+void Notice (const char *text);
+
+// padkeys.cpp
+boolean Pad_CheckKeys (void);
+void Pad_Help (char *first, char *second, size_t size);
+bool CA_LevelExists (int level);                  // id_ca.cpp
 
 // mission.cpp
 #define MISSIONPICW 64

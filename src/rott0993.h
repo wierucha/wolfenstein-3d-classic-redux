@@ -11,6 +11,7 @@
 // Fills in the layout if there are 147 graphics, only this prototype and the source license sets have so many
 bool Rott_FindLayout (gamelayout_t *layout, long numoffsets, bool newmaps);
 void Rott_CheckKeys (void);
+void Rott_NextPlaneMode (void);         // for the controller
 void Rott_DrawPlanes (byte *vbuf, unsigned vbufPitch);
 
 #endif
