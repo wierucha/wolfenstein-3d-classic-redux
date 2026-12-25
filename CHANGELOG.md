@@ -24,6 +24,9 @@
 - Quick saving and loading shows the disk of the original.
 - The settings look like the original menus, and explain what each option does when it is on and off.
 - Fixed a crash when the Gameplay settings were opened with a controller.
+- Fixed a crash when going back a page in the texts, like the one at the end of an episode.
+- The texts show the controller button to exit instead of ESC, and A turns one page at a time.
+- F1 opens the help in the versions that have one, like in the original.
 
 # Wolfenstein 3D Classic Redux 1.1.0 (2026-12-25)
 
