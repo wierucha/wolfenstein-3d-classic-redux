@@ -3,8 +3,8 @@ IDI_ICON1 ICON "wolf3dport.ico"
 1 24 "app.manifest"
 
 1 VERSIONINFO
-FILEVERSION 1,2,0,0
-PRODUCTVERSION 1,2,0,0
+FILEVERSION 1,2,5,0
+PRODUCTVERSION 1,2,5,0
 BEGIN
     BLOCK "StringFileInfo"
     BEGIN
@@ -13,8 +13,8 @@ BEGIN
             VALUE "CompanyName", "wierucha"
             VALUE "FileDescription", "Wolfenstein 3D Classic Redux"
             VALUE "ProductName", "Wolfenstein 3D Classic Redux"
-            VALUE "FileVersion", "1.2.0"
-            VALUE "ProductVersion", "1.2.0"
+            VALUE "FileVersion", "1.2.5"
+            VALUE "ProductVersion", "1.2.5"
             VALUE "OriginalFilename", "wolf3dport.exe"
             VALUE "LegalCopyright", "Copyright (C) 2026 wierucha. Based on Intenseflow, Wolf4SDL and the source by id Software. GPL-2.0"
         END
