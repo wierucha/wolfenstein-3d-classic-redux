@@ -1,7 +1,7 @@
 ; Installer for Wolfenstein 3D Classic Redux. Finds Wolfenstein 3D and Spear of Destiny in the Steam
 ; libraries by itself. Otherwise the player chooses the folder of any other release, its data files are
 ; copied then. Each game has its own copy of the program and its own entry in the Windows settings.
-; Build: makensis -DVERSION=1.2.0 -DEXE=path\wolf3dport.exe -DOUT=Wolfenstein-3D-Classic-Redux-Setup.exe installer.nsi
+; Build: makensis -DVERSION=1.2.5 -DEXE=path\wolf3dport.exe -DOUT=Wolfenstein-3D-Classic-Redux-Setup.exe installer.nsi
 
 Unicode true
 Target amd64-unicode
