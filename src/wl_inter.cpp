@@ -928,12 +928,6 @@ PreloadUpdate (unsigned current, unsigned total)
 
     }
     VW_UpdateScreen ();
-//      if (LastScan == sc_Escape)
-//      {
-//              IN_ClearKeysDown();
-//              return(true);
-//      }
-//      else
     return (false);
 }
 
@@ -961,7 +955,6 @@ PreloadGraphics (void)
     VW_UpdateScreen ();
     VW_FadeIn ();
 
-//      PM_Preload (PreloadUpdate);
     PreloadUpdate (10, 10);
     IN_UserInput (70);
     VW_FadeOut ();

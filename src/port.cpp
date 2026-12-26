@@ -4,6 +4,7 @@
 
 #include "wl_def.h"
 #include "port.h"
+#include "triad.h"
 
 extern const char *param_game;
 extern boolean param_nowait;
@@ -230,7 +231,7 @@ void Port_SelectGame (void)
         return;
 
     param_game = Port_FindGame();
-    if (param_game == NULL)
+    if (param_game == NULL && !Triad_Find())
         Quit("Wolfenstein 3D or Spear of Destiny was not found.\n\nRun the setup again, or put wolf3dport.exe "
              "into the folder of the game,\nwhere files like VSWAP.WL6 or VSWAP.SOD are.");
 }

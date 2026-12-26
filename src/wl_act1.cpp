@@ -95,12 +95,6 @@ static const statinfo_t wolfstatinfo[] =
     //
 
     {SPR_STAT_26,bo_clip2},                 // Clip            "
-#ifdef USE_DIR3DSPR
-    // These are just two examples showing the new way of using dir 3d sprites.
-    // You can find the allowed values in the objflag_t enum in wl_def.h.
-    {SPR_STAT_47,none,FL_DIR_VERT_MID},
-    {SPR_STAT_47,block,FL_DIR_HORIZ_MID},
-#endif
     {-1}                                    // terminator
 };
 
@@ -181,12 +175,6 @@ static const statinfo_t spearstatinfo[] =
     {SPR_STAT_51,bo_spear},                 // SPEAR OF DESTINY!
 
     {SPR_STAT_26,bo_clip2},                 // Clip            "
-#ifdef USE_DIR3DSPR
-    // These are just two examples showing the new way of using dir 3d sprites.
-    // You can find the allowed values in the objflag_t enum in wl_def.h.
-    {SPR_STAT_47,none,FL_DIR_VERT_MID},
-    {SPR_STAT_47,block,FL_DIR_HORIZ_MID},
-#endif
     {-1}                                    // terminator
 };
 
@@ -349,7 +337,6 @@ Every time a door opens or closes the areabyplayer matrix gets recalculated.
 =============================================================================
 */
 
-#define DOORWIDTH       0x7800
 #define OPENTICS        300
 
 doorobj_t       doorobjlist[MAXDOORS],*lastdoorobj;
@@ -388,19 +375,19 @@ void RecursiveConnect (int areanumber)
 }
 
 
-void ConnectAreas (void)
-{
-    memset (areabyplayer,0,sizeof(areabyplayer));
-    areabyplayer[player->areanumber] = true;
-    RecursiveConnect (player->areanumber);
-}
-
-
 void InitAreas (void)
 {
     memset (areabyplayer,0,sizeof(areabyplayer));
     if (player->areanumber < NUMAREAS)
         areabyplayer[player->areanumber] = true;
+}
+
+
+void ConnectAreas (void)
+{
+    InitAreas ();
+    if (player->areanumber < NUMAREAS)
+        RecursiveConnect (player->areanumber);
 }
 
 
@@ -553,7 +540,7 @@ void CloseDoor (int door)
     //
     area = *(mapsegs[0] + (doorobjlist[door].tiley<<mapshift)
         +doorobjlist[door].tilex)-AREATILE;
-    if (areabyplayer[area])
+    if (AreaByPlayer (area))
     {
         PlaySoundLocTile(CLOSEDOORSND,doorobjlist[door].tilex,doorobjlist[door].tiley); // JAB
     }

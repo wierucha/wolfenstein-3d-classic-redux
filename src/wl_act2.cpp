@@ -37,9 +37,6 @@
 */
 
 
-dirtype dirtable[9] = {northwest,north,northeast,west,nodir,east,
-    southwest,south,southeast};
-
 short starthitpoints[4][NUMENEMIES] =
 //
 // BABY MODE
@@ -689,9 +686,6 @@ void A_DeathScream (objtype *ob)
 
 void SpawnTrans (int tilex, int tiley)
 {
-    //        word *map;
-    //        word tile;
-
     if (SoundBlasterPresent && DigiMode != sds_Off)
         states[s_transdie01].tictime = 105;
 
@@ -1710,7 +1704,7 @@ void A_HitlerMorph (objtype *ob)
 ////////////////////////////////////////////////////////
 void A_MechaSound (objtype *ob)
 {
-    if (areabyplayer[ob->areanumber])
+    if (AreaByPlayer (ob->areanumber))
         PlaySoundLocActor (MECHSTEPSND,ob);
 }
 
@@ -2242,7 +2236,7 @@ void T_Shoot (objtype *ob)
 
     hitchance = 128;
 
-    if (!areabyplayer[ob->areanumber])
+    if (!AreaByPlayer (ob->areanumber))
         return;
 
     if (!CheckLine (ob))                            // player is behind a wall

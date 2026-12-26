@@ -5,8 +5,6 @@
 #include "smooth.h"
 #include <math.h>
 
-#include "wl_cloudsky.h"
-#include "wl_shade.h"
 
 /*
 =============================================================================
@@ -16,7 +14,6 @@
 =============================================================================
 */
 
-#define sc_Question     0x35
 
 /*
 =============================================================================
@@ -32,9 +29,7 @@ exit_t playstate;
 
 static musicnames lastmusicchunk = (musicnames) 0;
 
-#ifdef DEBUGKEYS
 int DebugOk;
-#endif
 
 objtype objlist[MAXACTORS];
 objtype *newobj, *obj, *player, *lastobj, *objfreelist, *killerobj;
@@ -106,7 +101,6 @@ void PlayLoop (void);
 */
 
 
-objtype dummyobj;
 
 //
 // LIST OF SONGS FOR EACH VERSION
@@ -646,7 +640,6 @@ void CheckKeys (void)
     //
     // OPEN UP DEBUG KEYS
     //
-#ifdef DEBUGKEYS
     if (Keyboard[sc_BackSpace] && Keyboard[sc_LShift] && Keyboard[sc_Alt] && param_debugmode)
     {
         ClearMemory ();
@@ -661,7 +654,6 @@ void CheckKeys (void)
         DrawPlayBorderSides ();
         DebugOk = 1;
     }
-#endif
 
     //
     // TRYING THE KEEN CHEAT CODE!
@@ -759,7 +751,6 @@ void CheckKeys (void)
 //
 // TAB-? debug keys
 //
-#ifdef DEBUGKEYS
     if (Keyboard[sc_Tab] && DebugOk)
     {
         CA_CacheGrChunk (STARTFONT);
@@ -771,7 +762,6 @@ void CheckKeys (void)
         lasttimecount = GetTimeCount();
         return;
     }
-#endif
 }
 
 
@@ -1184,7 +1174,7 @@ void DoActor (objtype * ob)
 {
     void (*think) (objtype *);
 
-    if (!ob->active && !areabyplayer[ob->areanumber])
+    if (!ob->active && !AreaByPlayer (ob->areanumber))
         return;
 
     if (!(ob->flags & (FL_NONMARK | FL_NEVERMARK)))
@@ -1290,14 +1280,7 @@ int32_t funnyticount;
 
 void PlayLoop (void)
 {
-#if defined(USE_FEATUREFLAGS) && defined(USE_CLOUDSKY)
-    if(GetFeatureFlags() & FF_CLOUDSKY)
-        InitSky();
-#endif
 
-#ifdef USE_SHADING
-    InitLevelShadeTable();
-#endif
 
     playstate = ex_stillplaying;
     lasttimecount = GetTimeCount();

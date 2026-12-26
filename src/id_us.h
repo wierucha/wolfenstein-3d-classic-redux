@@ -8,9 +8,6 @@
 #ifndef	__ID_US__
 #define	__ID_US__
 
-#ifdef	__DEBUG__
-#define	__DEBUG_UserMgr__
-#endif
 
 //#define	HELPTEXTLINKED
 
@@ -58,7 +55,6 @@ extern void			(*USL_DrawString)(const char *);
 
 extern	boolean		(*USL_SaveGame)(int),(*USL_LoadGame)(int);
 extern	void		(*USL_ResetGame)(void);
-extern	SaveGame	Games[MaxSaveGames];
 extern	HighScore	Scores[];
 
 #define	US_HomeWindow()	{PrintX = WindowX; PrintY = WindowY;}
@@ -94,7 +90,6 @@ boolean         US_LineInput(int x,int y,char *buf,const char *def,boolean escok
                              int maxchars,int maxwidth);
 
 void	        USL_PrintInCenter(const char *s,Rect r);
-char 	        *USL_GiveSaveName(word game);
 
 void            US_InitRndT(int randomize);
 int             US_RndT();

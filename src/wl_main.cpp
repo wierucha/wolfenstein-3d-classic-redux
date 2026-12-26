@@ -8,9 +8,9 @@
 #endif
 
 #include "wl_def.h"
-#include "wl_atmos.h"
 #include "port.h"
 #include "padglyph.h"
+#include "triad.h"
 #include <SDL3/SDL_main.h>
 
 #ifdef _WIN32
@@ -51,8 +51,6 @@ extern byte wolfsignon[], spearsignon[];
 #define FOCALLENGTH     (0x5700l)               // in global coordinates
 #define VIEWGLOBAL      0x10000                 // globals visable flush to wall
 
-#define VIEWWIDTH       256                     // size of view window
-#define VIEWHEIGHT      144
 
 /*
 =============================================================================
@@ -134,7 +132,7 @@ void ReadConfig(void)
 
     printf("Config file: %s\n", configpath);
 
-#define read2(a,b,c) if(read(a,b,c)<0){close(file);goto noconfig;}
+#define read2(a,b,c) if(read(a,b,c)!=(int)(c)){close(file);goto noconfig;}
     const int file = open(configpath, O_RDONLY | O_BINARY);
     if (file != -1)
     {
@@ -149,10 +147,14 @@ void ReadConfig(void)
             goto noconfig;
         }
         read2(file,Scores,sizeof(HighScore) * MaxScores);
+        for (int i = 0; i < MaxScores; i++)
+            Scores[i].name[MaxHighName] = 0;
 
-        read2(file,&sd,sizeof(sd));
-        read2(file,&sm,sizeof(sm));
-        read2(file,&sds,sizeof(sds));
+        int modes[3];
+        read2(file,modes,sizeof(modes));
+        sd = modes[0] >= sdm_Off && modes[0] <= sdm_AdLib ? (SDMode) modes[0] : sdm_AdLib;
+        sm = modes[1] == smm_Off ? smm_Off : smm_AdLib;
+        sds = modes[2] >= sds_Off && modes[2] <= sds_SoundBlaster ? (SDSMode) modes[2] : sds_SoundBlaster;
 
         read2(file,&mouseenabled,sizeof(mouseenabled));
         read2(file,&joystickenabled,sizeof(joystickenabled));
@@ -176,6 +178,14 @@ void ReadConfig(void)
 
         read2(file,&viewsize,sizeof(viewsize));
         read2(file,&mouseadjustment,sizeof(mouseadjustment));
+
+        // In case the file is damaged
+        for (int i = 0; i < (int) lengthof(buttonmouse); i++)
+            if (buttonmouse[i] < bt_nobutton || buttonmouse[i] >= NUMBUTTONS)
+                buttonmouse[i] = bt_nobutton;
+        for (int i = 0; i < (int) lengthof(buttonjoy); i++)
+            if (buttonjoy[i] < bt_nobutton || buttonjoy[i] >= NUMBUTTONS)
+                buttonjoy[i] = bt_nobutton;
 
         // [FG] vertical mouse sensitivity
         if (read(file,&mouseadjustment_v,sizeof(mouseadjustment_v))<0)
@@ -388,8 +398,6 @@ int32_t DoChecksum(byte *source,unsigned size,int32_t checksum)
 
 boolean SaveTheGame(FILE *file,int x,int y)
 {
-//    struct diskfree_t dfree;
-//    int32_t avail,size,checksum;
     int checksum;
     objtype *ob;
     objtype nullobj;
@@ -544,10 +552,65 @@ static statetype *legacystate (const statetype *saved)
     return &states[gamelayout->stateinv[index]];
 }
 
+// Looks through a whole saved game before anything of the current game is changed. A file that is damaged or
+// from another version of the game would crash the game later.
+static bool validsave (FILE *file)
+{
+    const long position = ftell (file);
+    gametype gs;
+    word number;
+    objtype ob;
+    statobj_t stat;
+    doorobj_t doors[MAXDOORS];
+    int actors = 0, i;
+    bool valid = false;
+
+    if (!fread (&gs,sizeof(gs),1,file) || gs.episode < 0 || gs.mapon < 0 || !CA_LevelExists (gs.mapon+10*gs.episode)
+        || gs.difficulty < gd_baby || gs.difficulty > gd_hard || gs.health < 0 || gs.health > 100
+        || gs.faceframe < 0 || gs.faceframe > 3 || gs.weapon < wp_none || gs.weapon > wp_chaingun
+        || gs.bestweapon < wp_none || gs.bestweapon > wp_chaingun
+        || gs.chosenweapon < wp_none || gs.chosenweapon > wp_chaingun)
+        goto done;
+    if (fseek (file,sizeof(LRstruct)*LRpack+sizeof(tilemap),SEEK_CUR))
+        goto done;
+    for (i=0;i<MAPSIZE*MAPSIZE;i++)
+        if (!fread (&number,sizeof(number),1,file) || ((number & 0x8000) && (number & 0x7fff) >= MAXACTORS))
+            goto done;
+    if (fseek (file,sizeof(areaconnect)+sizeof(areabyplayer),SEEK_CUR))
+        goto done;
+    do
+    {
+        if (!fread (&ob,sizeof(ob),1,file))
+            goto done;
+        if (ob.active != ac_badobject
+            && (++actors > MAXACTORS || !legacystate (ob.state) || ob.tilex >= MAPSIZE || ob.tiley >= MAPSIZE))
+            goto done;
+    } while (ob.active != ac_badobject || !actors);
+    if (!fread (&number,sizeof(number),1,file) || number > MAXSTATS)
+        goto done;
+    for (i=0;i<MAXSTATS;i++)
+        if (!fread (&stat,sizeof(stat),1,file) || stat.shapenum >= gamelayout->numphysprites
+            || (stat.shapenum >= 0 && gamelayout->sprinv[stat.shapenum] == -1)
+            || (i < number && (uintptr_t) stat.visspot >= sizeof(spotvis)))
+            goto done;
+    if (fseek (file,sizeof(doorposition),SEEK_CUR) || !fread (doors,sizeof(doors),1,file))
+        goto done;
+    for (i=0;i<MAXDOORS;i++)
+        if (doors[i].tilex >= MAPSIZE || doors[i].tiley >= MAPSIZE)
+            goto done;
+    valid = true;
+
+done:
+    fseek (file,position,SEEK_SET);
+    return valid;
+}
+
 /*
 ==================
 =
 = LoadTheGame
+=
+= Returns false and leaves the current game alone if the file is no good
 =
 ==================
 */
@@ -558,6 +621,7 @@ boolean LoadTheGame(FILE *file,int x,int y)
     objtype nullobj;
     statobj_t nullstat;
     int actnum=0, i;
+    const int oldmission = mission;
 
     checksum = 0;
 
@@ -568,6 +632,12 @@ boolean LoadTheGame(FILE *file,int x,int y)
         IN_Ack ();
         loadedgame = false;
         return false;
+    }
+
+    if (!validsave (file))
+    {
+        Mission_Switch (oldmission);
+        goto fail;
     }
 
 #define fread2(a,b,c,d) if(!fread(a,b,c,d)){goto fail;}
@@ -722,12 +792,11 @@ boolean LoadTheGame(FILE *file,int x,int y)
 
 // [FG] detect unsupported savegame format
 fail:
-	Message("Unsupported savegame\nformat detected!");
+	Message("This saved game is damaged\nor from another version.");
 
 	IN_ClearKeysDown();
 	IN_Ack();
 
-	memset(objlist, 0, sizeof(objlist));
 	loadedgame = false;
 
 	return false;
@@ -807,9 +876,6 @@ void BuildTables (void)
     sintable[ANGLEQUAD] = 65536;
     sintable[3*ANGLEQUAD] = -65536;
 
-#if defined(USE_STARSKY) || defined(USE_RAIN) || defined(USE_SNOW)
-    Init3DPoints();
-#endif
 }
 
 //===========================================================================
@@ -1316,23 +1382,6 @@ static void InitGame()
     US_Startup ();
 
     // TODO: Will any memory checking be needed someday??
-#ifdef NOTYET
-#ifndef SPEAR
-    if (mminfo.mainmem < 235000L)
-#else
-    if (mminfo.mainmem < 257000L && !MS_CheckParm("debugmode"))
-#endif
-    {
-        byte *screen;
-
-        CA_CacheGrChunk (ERRORSCREEN);
-        screen = grsegs[ERRORSCREEN];
-        ShutdownId();
-/*        memcpy((byte *)0xb8000,screen+7+7*160,17*160);
-        gotoxy (1,23);*/
-        exit(1);
-    }
-#endif
 
 
 //
@@ -1381,10 +1430,6 @@ static void InitGame()
     if(!didjukebox)
         FinishSignon();
 
-#ifdef NOTYET
-    vdisp = (byte *) (0xa0000+PAGE1START);
-    vbuf = (byte *) (0xa0000+PAGE2START);
-#endif
 }
 
 //===========================================================================
@@ -1690,14 +1735,10 @@ if (!param_demotest)
 
         VW_FadeOut ();
 
-#ifdef DEBUGKEYS
         if (Keyboard[sc_Tab] && param_debugmode)
             RecordDemo ();
         else
             US_ControlPanel (0);
-#else
-        US_ControlPanel (0);
-#endif
 
         if (startgame || loadedgame)
         {
@@ -1994,6 +2035,13 @@ int main (int argc, char *argv[])
     SDL_InitSubSystem(SDL_INIT_AUDIO);
 
     Port_SelectGame();
+    if (param_game == NULL && param_mission <= 0)
+    {
+        VL_OpenScreen(PROJECT_NAME);
+        IN_Startup();
+        US_Startup();
+        Triad_Run();                        // does not come back
+    }
 
     CheckForEpisodes();
 

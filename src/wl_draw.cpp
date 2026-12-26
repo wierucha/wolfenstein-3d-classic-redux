@@ -5,9 +5,6 @@
 #include "smooth.h"
 #include <math.h>
 
-#include "wl_cloudsky.h"
-#include "wl_atmos.h"
-#include "wl_shade.h"
 
 /*
 =============================================================================
@@ -81,7 +78,7 @@ int     lasttexture;
 short    focaltx,focalty,viewtx,viewty;
 longword xpartialup,xpartialdown,ypartialup,ypartialdown;
 
-short   midangle,angle;
+short   midangle;
 
 word    tilehit;
 int     pixx;
@@ -89,7 +86,6 @@ int     pixx;
 short   xtile,ytile;
 short   xtilestep,ytilestep;
 int32_t    xintercept,yintercept;
-word    xstep,ystep;
 word    xspot,yspot;
 int     texdelta;
 
@@ -287,9 +283,6 @@ void ScalePost()
     int ywcount, yoffs, yw, yd, yendoffs;
     byte col;
 
-#ifdef USE_SHADING
-    byte *curshades = shadetable[GetShade(wallheight[postx])];
-#endif
 
     ywcount = yd = wallheight[postx] >> 3;
     if(yd <= 0) yd = 100;
@@ -313,11 +306,7 @@ void ScalePost()
     }
     if(yw < 0) return;
 
-#ifdef USE_SHADING
-    col = curshades[postsource[yw]];
-#else
     col = postsource[yw];
-#endif
     yendoffs = yendoffs * vbufPitch + postx;
     while(yoffs <= yendoffs)
     {
@@ -332,11 +321,7 @@ void ScalePost()
             }
             while(ywcount <= 0);
             if(yw < 0) break;
-#ifdef USE_SHADING
-            col = curshades[postsource[yw]];
-#else
             col = postsource[yw];
-#endif
         }
         yendoffs -= vbufPitch;
     }
@@ -651,17 +636,10 @@ void VGAClearScreen (void)
 
     int y;
     byte *ptr = vbuf;
-#ifdef USE_SHADING
-    for(y = 0; y < viewheight / 2; y++, ptr += vbufPitch)
-        memset(ptr, shadetable[GetShade((viewheight / 2 - y) << 3)][ceiling], viewwidth);
-    for(; y < viewheight; y++, ptr += vbufPitch)
-        memset(ptr, shadetable[GetShade((y - viewheight / 2) << 3)][floor], viewwidth);
-#else
     for(y = 0; y < viewheight / 2; y++, ptr += vbufPitch)
         memset(ptr, ceiling, viewwidth);
     for(; y < viewheight; y++, ptr += vbufPitch)
         memset(ptr, floor, viewwidth);
-#endif
 }
 
 //==========================================================================
@@ -716,13 +694,6 @@ void ScaleShape (int xcenter, int shapenum, unsigned height, uint32_t flags)
     unsigned j;
     byte col;
 
-#ifdef USE_SHADING
-    byte *curshades;
-    if(flags & FL_FULLBRIGHT)
-        curshades = shadetable[0];
-    else
-        curshades = shadetable[GetShade(height)];
-#endif
 
     shape = (t_compshape *) PM_GetSprite(shapenum);
 
@@ -768,11 +739,7 @@ void ScaleShape (int xcenter, int shapenum, unsigned height, uint32_t flags)
                             screndy=(ycnt>>6)+upperedge;
                             if(scrstarty!=screndy && screndy>0)
                             {
-#ifdef USE_SHADING
-                                col=curshades[((byte *)shape)[newstart+j]];
-#else
                                 col=((byte *)shape)[newstart+j];
-#endif
                                 if(scrstarty<0) scrstarty=0;
                                 if(screndy>viewheight) screndy=viewheight,j=endy;
 
@@ -885,9 +852,6 @@ typedef struct
                shapenum;
     short      flags;          // this must be changed to uint32_t, when you
                                // you need more than 16-flags for drawing
-#ifdef USE_DIR3DSPR
-    statobj_t *transsprite;
-#endif
 } visobj_t;
 
 visobj_t vislist[MAXVISABLE];
@@ -926,12 +890,6 @@ void DrawScaleds (void)
         if (!visptr->viewheight)
             continue;                                               // to close to the object
 
-#ifdef USE_DIR3DSPR
-        if(statptr->flags & FL_DIR_MASK)
-            visptr->transsprite=statptr;
-        else
-            visptr->transsprite=NULL;
-#endif
 
         if (visptr < &vislist[MAXVISABLE-1])    // don't let it overflow
         {
@@ -981,9 +939,6 @@ void DrawScaleds (void)
             if (visptr < &vislist[MAXVISABLE-1])    // don't let it overflow
             {
                 visptr->flags = (short) obj->flags;
-#ifdef USE_DIR3DSPR
-                visptr->transsprite = NULL;
-#endif
                 visptr++;
             }
             obj->flags |= FL_VISABLE;
@@ -1015,11 +970,6 @@ void DrawScaleds (void)
         //
         // draw farthest
         //
-#ifdef USE_DIR3DSPR
-        if(farthest->transsprite)
-            Scale3DShape(vbuf, vbufPitch, farthest->transsprite);
-        else
-#endif
             ScaleShape(farthest->viewx, farthest->shapenum, farthest->viewheight, farthest->flags);
 
         farthest->viewheight = 32000;
@@ -1610,24 +1560,9 @@ void    ThreeDRefresh (void)
 // follow the walls from there to the right, drawing as we go
 //
     VGAClearScreen ();
-#if defined(USE_FEATUREFLAGS) && defined(USE_STARSKY)
-    if(GetFeatureFlags() & FF_STARSKY)
-        DrawStarSky(vbuf, vbufPitch);
-#endif
 
     WallRefresh ();
 
-#if defined(USE_FEATUREFLAGS) && defined(USE_PARALLAX)
-    if(GetFeatureFlags() & FF_PARALLAXSKY)
-        DrawParallax(vbuf, vbufPitch);
-#endif
-#if defined(USE_FEATUREFLAGS) && defined(USE_CLOUDSKY)
-    if(GetFeatureFlags() & FF_CLOUDSKY)
-        DrawClouds(vbuf, vbufPitch, min_wallheight);
-#endif
-#ifdef USE_FLOORCEILINGTEX
-    DrawFloorAndCeiling(vbuf, vbufPitch, min_wallheight);
-#endif
 
     if (ROTT)
         Rott_DrawPlanes (vbuf, vbufPitch);
@@ -1637,14 +1572,6 @@ void    ThreeDRefresh (void)
 //
     DrawScaleds();                  // draw scaled stuff
 
-#if defined(USE_FEATUREFLAGS) && defined(USE_RAIN)
-    if(GetFeatureFlags() & FF_RAIN)
-        DrawRain(vbuf, vbufPitch);
-#endif
-#if defined(USE_FEATUREFLAGS) && defined(USE_SNOW)
-    if(GetFeatureFlags() & FF_SNOW)
-        DrawSnow(vbuf, vbufPitch);
-#endif
 
     DrawPlayerWeapon ();    // draw player's hands
     if (crosshair)
@@ -1672,7 +1599,6 @@ void    ThreeDRefresh (void)
     }
     else
     {
-#ifndef REMDEBUG
         if (fpscounter)
         {
             fontnumber = 0;
@@ -1682,12 +1608,10 @@ void    ThreeDRefresh (void)
             US_PrintSigned(fps);
             US_Print(" fps");
         }
-#endif
         SDL_BlitSurface(screenBuffer, NULL, screen, NULL);
         VL_Flip();
     }
 
-#ifndef REMDEBUG
     if (fpscounter)
     {
         fps_frames++;
@@ -1700,5 +1624,4 @@ void    ThreeDRefresh (void)
             fps_frames=0;
         }
     }
-#endif
 }

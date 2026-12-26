@@ -4,9 +4,6 @@
 #include "wl_def.h"
 #include "port.h"
 
-#ifdef MYPROFILE
-#include <TIME.H>
-#endif
 
 
 /*
@@ -34,9 +31,6 @@ int32_t         spearx,speary;
 unsigned        spearangle;
 boolean         spearflag;
 
-#ifdef USE_FEATUREFLAGS
-int ffDataTopLeft, ffDataTopRight, ffDataBottomLeft, ffDataBottomRight;
-#endif
 
 //
 // ELEVATOR BACK MAPS - REMEMBER (-1)!!
@@ -149,13 +143,6 @@ SetSoundLoc(fixed gx,fixed gy)
     leftchannel  =  lefttable[x][y + ATABLEMAX];
     rightchannel = righttable[x][y + ATABLEMAX];
 
-#if 0
-    CenterWindow(8,1);
-    US_PrintSigned(leftchannel);
-    US_Print(",");
-    US_PrintSigned(rightchannel);
-    VW_UpdateScreen();
-#endif
 }
 
 /*
@@ -312,12 +299,6 @@ static void ScanInfoPlane(void)
                     {
                         SpawnStatic(x,y,tile-23);
                     }
-#ifdef USE_DIR3DSPR                             // just for the example
-                    else if (tile == 73)
-                    {
-                        SpawnStatic(x,y,tile-23);
-                    }
-#endif
                     break;
 
 //
@@ -719,18 +700,6 @@ void SetupGameLevel (void)
     CA_CacheMap (gamestate.mapon+10*gamestate.episode);
     mapon-=gamestate.episode*10;
 
-#ifdef USE_FEATUREFLAGS
-    // Temporary definition to make things clearer
-    #define MXX MAPSIZE - 1
-
-    // Read feature flags data from map corners and overwrite corners with adjacent tiles
-    ffDataTopLeft     = MAPSPOT(0,   0,   0); MAPSPOT(0,   0,   0) = MAPSPOT(1,       0,       0);
-    ffDataTopRight    = MAPSPOT(MXX, 0,   0); MAPSPOT(MXX, 0,   0) = MAPSPOT(MXX,     1,       0);
-    ffDataBottomRight = MAPSPOT(MXX, MXX, 0); MAPSPOT(MXX, MXX, 0) = MAPSPOT(MXX - 1, MXX,     0);
-    ffDataBottomLeft  = MAPSPOT(0,   MXX, 0); MAPSPOT(0,   MXX, 0) = MAPSPOT(0,       MXX - 1, 0);
-
-    #undef MXX
-#endif
 
 //
 // copy the wall data to a data segment array
@@ -1062,7 +1031,6 @@ void ShowActStatus()
 
 char    demoname[13] = "DEMO?.";
 
-#ifndef REMDEBUG
 #define MAXDEMOSIZE     8192
 
 void StartDemoRecord (int levelnumber)
@@ -1202,10 +1170,6 @@ void RecordDemo (void)
 
     FinishDemoRecord ();
 }
-#else
-void FinishDemoRecord (void) {return;}
-void RecordDemo (void) {return;}
-#endif
 
 
 
@@ -1224,7 +1188,6 @@ void RecordDemo (void) {return;}
 void PlayDemo (int demonumber)
 {
     int length;
-#ifdef DEMOSEXTERN
 // debug: load chunk
     int dems[4]={T_DEMO0,T_DEMO1,T_DEMO2,T_DEMO3};
     memptr external = NULL;
@@ -1246,11 +1209,6 @@ void PlayDemo (int demonumber)
         CA_CacheGrChunk(dems[demonumber]);
         demoptr = (int8_t *) grsegs[dems[demonumber]];
     }
-#else
-    demoname[4] = '0'+demonumber;
-    CA_LoadFile (demoname,&demobuffer);
-    demoptr = (int8_t *)demobuffer;
-#endif
 
     NewGame (1,0);
     gamestate.mapon = *demoptr++;
@@ -1276,14 +1234,10 @@ void PlayDemo (int demonumber)
 
     PlayLoop ();
 
-#ifdef DEMOSEXTERN
     if (external)
         free (external);
     else
         UNCACHEGRCHUNK(dems[demonumber]);
-#else
-    free(demobuffer);
-#endif
 
     demoplayback = false;
 
@@ -1451,9 +1405,6 @@ void Died (void)
 void GameLoop (void)
 {
     boolean died;
-#ifdef MYPROFILE
-    clock_t start,end;
-#endif
 
 restartgame:
     ClearMemory ();

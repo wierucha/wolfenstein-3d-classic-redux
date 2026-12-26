@@ -68,7 +68,7 @@ globalsoundpos channelSoundPos[NUM_DIGI_CHANNELS];
 
 //      Global variables
         boolean         AdLibPresent,
-                        SoundBlasterPresent,SBProPresent,
+                        SoundBlasterPresent,
                         SoundPositioned;
         SDMode          SoundMode;
         SMMode          MusicMode;
@@ -132,9 +132,11 @@ static void SDL_SoundFinished(void)
 static void
 SDL_PCPlaySound(PCSound *sound)
 {
+        SDL_LockMutex(audioMutex);
         pcLastSample = -1;
         pcLengthLeft = sound->common.length;
-        pcSound = sound->data;
+        pcSound = (byte *)sound + ORIG_SOUNDCOMMON_SIZE;    // the struct is longer than in the file
+        SDL_UnlockMutex(audioMutex);
 }
 
 ///////////////////////////////////////////////////////////////////////////
@@ -145,7 +147,9 @@ SDL_PCPlaySound(PCSound *sound)
 static void
 SDL_PCStopSound(void)
 {
+        SDL_LockMutex(audioMutex);
         pcSound = 0;
+        SDL_UnlockMutex(audioMutex);
 }
 
 ///////////////////////////////////////////////////////////////////////////
@@ -156,7 +160,7 @@ SDL_PCStopSound(void)
 static void
 SDL_ShutPC(void)
 {
-        pcSound = 0;
+        SDL_PCStopSound();
 }
 
 // Loudness is not proportional to the amplitude, the square feels even.
@@ -168,11 +172,11 @@ static inline int VolumeGain(int percent)
 // Adapted from Chocolate Doom (chocolate-doom/pcsound/pcsound_sdl.c)
 #define SQUARE_WAVE_AMP (0x2000 * VolumeGain(port_soundvolume) / 10000)
 
-static void SDL_PCMixCallback(void *udata, Uint8 *stream, int len)
+static void SDL_PCMixCallback(Uint8 *stream, int len)
 {
     static int current_remaining = 0;
     static int current_freq = 0;
-    static int phase_offset = 0;
+    static Sint64 phase_offset = 0;
 
     void *streamp = stream;
     Sint16 *leftptr;
@@ -253,7 +257,7 @@ static void SDL_PCMixCallback(void *udata, Uint8 *stream, int len)
         }
         else
         {
-            int frac;
+            Sint64 frac;
 
             // Determine whether we are at a peak or trough in the current
             // sound.  Multiply by 2 so that frac % 2 will give 0 or 1
@@ -454,9 +458,6 @@ SD_SetDigiDevice(SDSMode mode)
     {
         DigiMode = mode;
 
-#ifdef NOTYET
-        SDL_SetTimerSpeed();
-#endif
     }
 }
 
@@ -587,7 +588,8 @@ SDL_ALPlaySound(AdLibSound *sound)
 
     if (!(inst->mSus | inst->cSus))
     {
-        Quit("SDL_ALPlaySound() - Bad instrument");
+        SDL_UnlockMutex(audioMutex);
+        return;                 // damaged
     }
 
     SDL_AlSetFXInst(inst);
@@ -623,8 +625,10 @@ SDL_ShutAL(void)
 static void
 SDL_StartAL(void)
 {
+    SDL_LockMutex(audioMutex);
     alOut(alEffects, 0);
     SDL_AlSetFXInst(&alZeroInst);
+    SDL_UnlockMutex(audioMutex);
 }
 
 ////////////////////////////////////////////////////////////////////////////
@@ -750,9 +754,6 @@ SD_SetMusicMode(SMMode mode)
 }
 
 int numreadysamples = 0;
-byte *curAlSound = 0;
-byte *curAlSoundPtr = 0;
-longword curAlLengthLeft = 0;
 int soundTimeCounter = 5;
 int samplesPerMusicTick;
 
@@ -777,7 +778,7 @@ static void GenerateAdLib(int16_t *out, int frames)
     }
 }
 
-void SDL_IMFMusicPlayer(void *udata, Uint8 *stream, int len)
+static void SDL_IMFMusicPlayer(Uint8 *stream, int len)
 {
     int stereolen = len>>1;
     int sampleslen = stereolen>>1;
@@ -800,9 +801,6 @@ void SDL_IMFMusicPlayer(void *udata, Uint8 *stream, int len)
                 return;
             }
         }
-
-        // [DenisBelmondo] backport ecwolf/k1n9_duk3 fixes
-        SDL_LockMutex(audioMutex);
 
         soundTimeCounter--;
         if(!soundTimeCounter)
@@ -848,16 +846,12 @@ void SDL_IMFMusicPlayer(void *udata, Uint8 *stream, int len)
             }
         }
         numreadysamples = samplesPerMusicTick;
-
-        SDL_UnlockMutex(audioMutex);
     }
 }
 
 // Adds all playing digitized sounds, panned and clipped, to the 16-bit stereo stream.
 static void MixDigiChannels(Sint16 *const out, const int frames)
 {
-    SDL_LockMutex(audioMutex);
-
     for (int i = 0; i < NUM_DIGI_CHANNELS; i++)
     {
         digichannel *const ch = &digichannels[i];
@@ -882,8 +876,6 @@ static void MixDigiChannels(Sint16 *const out, const int frames)
         if (n == remaining)
             HaltDigiChannel(i);
     }
-
-    SDL_UnlockMutex(audioMutex);
 }
 
 // Renders OPL music, digitized sounds and the PC speaker into the audio stream.
@@ -898,9 +890,12 @@ static void SDLCALL MixAudio(void *udata, SDL_AudioStream *stream,
         const int len = SDL_min(additional_amount, (int)sizeof(buf)) & ~3;
 
         memset(buf, 0, len);
-        SDL_IMFMusicPlayer(udata, buf, len);
+        // The game writes to the sound chip too
+        SDL_LockMutex(audioMutex);
+        SDL_IMFMusicPlayer(buf, len);
         MixDigiChannels((Sint16 *)(void *)buf, len / 4);
-        SDL_PCMixCallback(udata, buf, len);
+        SDL_PCMixCallback(buf, len);
+        SDL_UnlockMutex(audioMutex);
         SDL_PutAudioStreamData(stream, buf, len);
 
         additional_amount -= len;
@@ -928,9 +923,6 @@ static int GetSliceSize(void)
     }
   }
 
-  // Should never happen?
-
-  return 1024;
 }
 
 ///////////////////////////////////////////////////////////////////////////
@@ -1129,6 +1121,7 @@ SD_PlaySound(soundnames sound)
     if (s->priority < SoundPriority)
         return 0;
 
+    SDL_LockMutex(audioMutex);
     switch (SoundMode)
     {
         case sdm_PC:
@@ -1143,6 +1136,7 @@ SD_PlaySound(soundnames sound)
 
     SoundNumber = sound;
     SoundPriority = s->priority;
+    SDL_UnlockMutex(audioMutex);
 
     return 0;
 }
@@ -1302,10 +1296,8 @@ SD_ContinueMusic(int chunk, int startoffs)
         else sqHackLen = sqHackSeqLen = *sqHack++;
         sqHackPtr = sqHack;
 
-        if(startoffs >= sqHackLen)
-        {
-            Quit("SD_StartMusic: Illegal startoffs provided!");
-        }
+        if(startoffs < 0 || startoffs >= sqHackLen / 2)
+            startoffs = 0;                  // from a damaged saved game
 
         // fast forward to correct position
         // (needed to reconstruct the instruments)

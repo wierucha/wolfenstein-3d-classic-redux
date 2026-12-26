@@ -8,13 +8,7 @@
 // assertion errors and want to ignore them during debugging
 //#define IGNORE_BAD_DEST
 
-#ifdef IGNORE_BAD_DEST
-#undef assert
-#define assert(x) if(!(x)) return
-#define assert_ret(x) if(!(x)) return 0
-#else
 #define assert_ret(x) assert(x)
-#endif
 
 boolean fullscreen = false;
 boolean aspect = true; // [FG] aspect ratio correction
@@ -42,7 +36,6 @@ unsigned screenXofs;
 boolean customsize = false;     // --res or --resf was used
 
 boolean	 screenfaded;
-unsigned bordercolor;
 
 SDL_Color palette1[256], palette2[256];
 SDL_Color curpal[256];
@@ -197,19 +190,24 @@ void VL_PickSize (int newscale)
     }
 }
 
-void	VL_SetVGAPlaneMode (void)
+// Without the data of Wolfenstein 3D
+void VL_OpenScreen (const char *title)
 {
     if (!customsize)
         VL_PickSize(port_scale);
+    VL_CreateWindow(title);
+    CreateBuffers();
+}
 
+void	VL_SetVGAPlaneMode (void)
+{
     memcpy (gamepal, gamelayout->spear ? sodpal : wolfpal, sizeof(gamepal));
     memcpy (curpal, gamepal, sizeof(curpal));
 
     // The second icon is the one for Spear of Destiny, see dist/wolf3dport.rc
     if (gamelayout->spear)
         SDL_SetHint(SDL_HINT_WINDOWS_INTRESOURCE_ICON, "2");
-    VL_CreateWindow(gamelayout->spear ? "Spear of Destiny Classic Redux" : PROJECT_NAME);
-    CreateBuffers();
+    VL_OpenScreen(gamelayout->spear ? "Spear of Destiny Classic Redux" : PROJECT_NAME);
 }
 
 // In window mode the resolution changes the detail, not the size of the window.
@@ -228,7 +226,7 @@ void VL_GetWindowedSize (int *width, int *height)
 }
 
 // Switches to scale times 320x200. The caller has to draw the screen again.
-void VL_SetResolution (int newscale)
+void VL_ChangeResolution (int newscale)
 {
     VL_PickSize(newscale);
 
@@ -251,7 +249,11 @@ void VL_SetResolution (int newscale)
         if (abs(oldheight * width / height - oldwidth) > 16)
             SDL_SetWindowSize(window, width, height);
     }
+}
 
+void VL_SetResolution (int newscale)
+{
+    VL_ChangeResolution(newscale);
     VH_Startup();               // the fade effect depends on the size
     NewViewSize(viewsize);
 }

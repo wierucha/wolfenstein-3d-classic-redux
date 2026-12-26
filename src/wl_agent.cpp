@@ -11,7 +11,6 @@
 =============================================================================
 */
 
-#define MAXMOUSETURN    10
 
 
 #define MOVESCALE       150l
@@ -923,12 +922,10 @@ void ClipMove (objtype *ob, int32_t xmove, int32_t ymove)
     if (TryMove (ob))
         return;
 
-#ifndef REMDEBUG
     if (noclip && ob->x > 2*TILEGLOBAL && ob->y > 2*TILEGLOBAL
         && ob->x < (((int32_t)(mapwidth-1))<<TILESHIFT)
         && ob->y < (((int32_t)(mapheight-1))<<TILESHIFT) )
         return;         // walk through walls
-#endif
 
     if (port_bumpsound && !SD_SoundPlaying())
         SD_PlaySound (HITWALLSND);
@@ -976,7 +973,6 @@ void VictoryTile (void)
 */
 
 // For player movement in demos exactly as in the original Wolf3D v1.4 source code
-#ifdef PLAYDEMOLIKEORIGINAL
 static fixed FixedByFracOrig(fixed a, fixed b)
 {
     int sign = 0;
@@ -994,7 +990,6 @@ static fixed FixedByFracOrig(fixed a, fixed b)
         res = -res;
     return res;
 }
-#endif
 
 // The position for the enemies was not updated while the player shot. This matters for the demos only.
 #define EARLYPOSITION   (EARLYDEMO && PROTO != PROTO_MAR12)

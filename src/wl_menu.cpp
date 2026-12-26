@@ -232,6 +232,7 @@ static boolean SettingsItems (const CP_iteminfo *items);
 static void MoveSlider (int which, int direction);
 static boolean QuickSave (void);
 static void EndLSAction (void);
+static void SaveGamePath (char *path, size_t size, int slot);
 static boolean hidequickhints;     // they would look out from behind the box
 void DiskFlopAnim (int x, int y);        // wl_main.cpp
 static boolean QuickLoad (void);
@@ -251,62 +252,6 @@ char saveextension[5];
 //
 ////////////////////////////////////////////////////////////////////
 
-#if 0
-static const char *ScanNames[] =      // Scan code names with single chars
-{
-    "?", "?", "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "+", "?", "?",
-    "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P", "[", "]", "|", "?", "A", "S",
-    "D", "F", "G", "H", "J", "K", "L", ";", "\"", "?", "?", "?", "Z", "X", "C", "V",
-    "B", "N", "M", ",", ".", "/", "?", "?", "?", "?", "?", "?", "?", "?", "?", "?",
-    "?", "?", "?", "?", "?", "?", "?", "?", "\xf", "?", "-", "\x15", "5", "\x11", "+", "?",
-    "\x13", "?", "?", "?", "?", "?", "?", "?", "?", "?", "?", "?", "?", "?", "?", "?",
-    "?", "?", "?", "?", "?", "?", "?", "?", "?", "?", "?", "?", "?", "?", "?", "?",
-    "?", "?", "?", "?", "?", "?", "?", "?", "?", "?", "?", "?", "?", "?", "?", "?"
-};                              // DEBUG - consolidate these
-static ScanCode ExtScanCodes[] =        // Scan codes with >1 char names
-{
-    1, 0xe, 0xf, 0x1d, 0x2a, 0x39, 0x3a, 0x3b, 0x3c, 0x3d, 0x3e,
-    0x3f, 0x40, 0x41, 0x42, 0x43, 0x44, 0x57, 0x59, 0x46, 0x1c, 0x36,
-    0x37, 0x38, 0x47, 0x49, 0x4f, 0x51, 0x52, 0x53, 0x45, 0x48,
-    0x50, 0x4b, 0x4d, 0x00
-};
-static const char *ExtScanNames[] =   // Names corresponding to ExtScanCodes
-{
-    "Esc", "BkSp", "Tab", "Ctrl", "LShft", "Space", "CapsLk", "F1", "F2", "F3", "F4",
-    "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12", "ScrlLk", "Enter", "RShft",
-    "PrtSc", "Alt", "Home", "PgUp", "End", "PgDn", "Ins", "Del", "NumLk", "Up",
-    "Down", "Left", "Right", ""
-};
-
-/*#pragma warning 737 9
-static byte
-                                        *ScanNames[] =          // Scan code names with single chars
-                                        {
-        "?","?","1","2","3","4","5","6","7","8","9","0","-","+","?","?",
-        "Q","W","E","R","T","Y","U","I","O","P","[","]","|","?","A","S",
-        "D","F","G","H","J","K","L",";","\"","?","?","?","Z","X","C","V",
-        "B","N","M",",",".","/","?","?","?","?","?","?","?","?","?","?",
-        "?","?","?","?","?","?","?","?","\xf","?","-","\x15","5","\x11","+","?",
-        "\x13","?","?","?","?","?","?","?","?","?","?","?","?","?","?","?",
-        "?","?","?","?","?","?","?","?","?","?","?","?","?","?","?","?",
-        "?","?","?","?","?","?","?","?","?","?","?","?","?","?","?","?"
-                                        };      // DEBUG - consolidate these
-static byte ExtScanCodes[] =    // Scan codes with >1 char names
-                                        {
-        1,0xe,0xf,0x1d,0x2a,0x39,0x3a,0x3b,0x3c,0x3d,0x3e,
-        0x3f,0x40,0x41,0x42,0x43,0x44,0x57,0x59,0x46,0x1c,0x36,
-        0x37,0x38,0x47,0x49,0x4f,0x51,0x52,0x53,0x45,0x48,
-        0x50,0x4b,0x4d,0x00
-                                        };
-static byte *ExtScanNames[] =   // Names corresponding to ExtScanCodes
-                                        {
-        "Esc","BkSp","Tab","Ctrl","LShft","Space","CapsLk","F1","F2","F3","F4",
-        "F5","F6","F7","F8","F9","F10","F11","F12","ScrlLk","Enter","RShft",
-        "PrtSc","Alt","Home","PgUp","End","PgDn","Ins","Del","NumLk","Up",
-        "Down","Left","Right",""
-                                        };*/
-
-#else
 static std::unordered_map<ScanCode, const char *> ScanNames;
 void US_SetScanNames()
 {
@@ -422,7 +367,6 @@ void US_SetScanNames()
     ScanNames[KEYD_MWHEELDOWN] = "MWDN";
 }
 
-#endif
 
 bool menuactive; // [FG] true if menu is active
 
@@ -790,9 +734,7 @@ CP_CheckQuick (ScanCode scancode)
             {
                 CA_CacheGrChunk (STARTFONT + 1);
                 fontnumber = 1;
-                DrawLSAction (1);
                 CP_SaveGame (1);
-                EndLSAction ();
                 fontnumber = 0;
             }
             else
@@ -1497,10 +1439,6 @@ DrawSoundMenu (void)
                     if (DigiMode == sds_Off)
                         on = 1;
                     break;
-                case 6:
-//                    if (DigiMode == sds_SoundSource)
-//                        on = 1;
-                    break;
                 case 7:
                     if (DigiMode == sds_SoundBlaster)
                         on = 1;
@@ -1587,10 +1525,7 @@ CP_LoadGame (int quick)
 {
     FILE *file;
     int which, exit = 0;
-    char name[13];
     char loadpath[300];
-
-    strcpy (name, SaveName);
 
     //
     // QUICKLOAD?
@@ -1601,23 +1536,24 @@ CP_LoadGame (int quick)
 
         if (SaveGamesAvail[which])
         {
-            name[7] = which + '0';
-
-            if(configdir[0])
-                snprintf(loadpath, sizeof(loadpath), "%s/%s", configdir, name);
-            else
-                strcpy(loadpath, name);
-
+            SaveGamePath (loadpath, sizeof(loadpath), which);
             file = fopen (loadpath, "rb");
+            if (file == NULL)
+                return 0;
             fseek (file, 32, SEEK_SET);
             loadedgame = true;
             DrawPlayBorder ();              // over the question
             ThreeDRefresh ();
             DrawLSAction (0);
-            LoadTheGame (file, LSA_X + 8, LSA_Y + 5);
+            const boolean loaded = LoadTheGame (file, LSA_X + 8, LSA_Y + 5);
             EndLSAction ();
             loadedgame = false;
             fclose (file);
+            if (!loaded)
+            {
+                DrawPlayBorder ();
+                return 0;
+            }
 
             DrawFace ();
             DrawHealth ();
@@ -1646,23 +1582,27 @@ CP_LoadGame (int quick)
         which = ChooseSaveGame (0);
         if (which >= 0 && SaveGamesAvail[which])
         {
-            ShootSnd ();
-            name[7] = which + '0';
-
-            if(configdir[0])
-                snprintf(loadpath, sizeof(loadpath), "%s/%s", configdir, name);
-            else
-                strcpy(loadpath, name);
-
+            SaveGamePath (loadpath, sizeof(loadpath), which);
             file = fopen (loadpath, "rb");
+            if (file == NULL)
+            {
+                SD_PlaySound (NOWAYSND);
+                continue;
+            }
+            ShootSnd ();
             fseek (file, 32, SEEK_SET);
 
             DrawLSAction (0);
             loadedgame = true;
 
-            LoadTheGame (file, LSA_X + 8, LSA_Y + 5);
+            const boolean loaded = LoadTheGame (file, LSA_X + 8, LSA_Y + 5);
             EndLSAction ();
             fclose (file);
+            if (!loaded)
+            {
+                DrawLoadSaveScreen (0);
+                continue;
+            }
 
             StartGame = 1;
             ShootSnd ();
@@ -1707,8 +1647,6 @@ TrackWhichGame (int w)
 static void
 DrawLSList (int loadsave)
 {
-#define DISKX   100
-#define DISKY   0
 
     int i;
 
@@ -1751,6 +1689,52 @@ static void
 SaveGamePath (char *path, size_t size, int slot)
 {
     snprintf (path, size, "%s/savegam%d.%s", configdir[0] ? configdir : ".", slot, saveextension);
+}
+
+static void
+TempSavePath (char *path, size_t size)
+{
+    snprintf (path, size, "%s/savegam.tmp", configdir[0] ? configdir : ".");
+}
+
+// Saves the game to a file of its own. The old one is only replaced when the new one is complete.
+static boolean
+WriteTempSave (const char *title)
+{
+    char temp[300];
+
+    TempSavePath (temp, sizeof(temp));
+    FILE *const file = fopen (temp, "wb");
+    if (file == NULL)
+        return false;
+
+    DrawLSAction (1);
+    fwrite (title, 1, 32, file);
+    SaveTheGame (file, LSA_X + 8, LSA_Y + 5);
+    EndLSAction ();
+
+    const boolean ok = !ferror (file);
+    return fclose (file) == 0 && ok;
+}
+
+static boolean
+MoveTempSave (int slot)
+{
+    char path[300], temp[300];
+
+    TempSavePath (temp, sizeof(temp));
+    SaveGamePath (path, sizeof(path), slot);
+    unlink (path);
+    return rename (temp, path) == 0;
+}
+
+static void
+SaveFailed (void)
+{
+    Message ("Could not save");
+    SD_PlaySound (NOWAYSND);
+    VL_Delay (1500);
+    IN_ClearKeysDown ();
 }
 
 static void
@@ -1978,10 +1962,9 @@ QuickSaveExists (void)
 static boolean
 QuickSave (void)
 {
-    char path[300], temp[300], title[32] = "", level[32] = "";
+    char path[300], title[32] = "", level[32] = "";
     int count, slot;
     unsigned number = 1;
-    FILE *file;
     boolean ok;
 
     if ((slot = FindQuickSave (true, &count)) >= 0)
@@ -2001,8 +1984,6 @@ QuickSave (void)
         return false;
     }
 
-    snprintf (temp, sizeof(temp), "%s/savegam.tmp", configdir[0] ? configdir : ".");
-
     // The time tells the quick saves of a level apart.
     const time_t now = time (NULL);
     const struct tm *const clock = localtime (&now);
@@ -2012,23 +1993,10 @@ QuickSave (void)
         title[27 + i] = (char) (number >> 8 * i);
     title[31] = QUICKMARK;
 
-    // The old one is only replaced when the new one is complete.
-    file = fopen (temp, "wb");
-    if (file == NULL)
-        ok = false;
-    else
-    {
-        hidequickhints = true;
-        DrawMainMenu ();
-        hidequickhints = false;
-        DrawLSAction (1);
-        fwrite (title, 1, 32, file);
-        SaveTheGame (file, LSA_X + 8, LSA_Y + 5);
-        EndLSAction ();
-        ok = !ferror (file);
-        if (fclose (file) != 0)
-            ok = false;
-    }
+    hidequickhints = true;
+    DrawMainMenu ();
+    hidequickhints = false;
+    ok = WriteTempSave (title);
     if (ok)
     {
         // The slots in use from top to bottom, with the new one
@@ -2067,8 +2035,7 @@ QuickSave (void)
                 SaveGamesAvail[to] = 0;
         }
         slot = slots[hole];
-        SaveGamePath (path, sizeof(path), slot);
-        ok = ok && rename (temp, path) == 0;
+        ok = ok && MoveTempSave (slot);
     }
     if (ok)
     {
@@ -2080,11 +2047,7 @@ QuickSave (void)
     if (ok)
         ShootSnd ();
     else
-    {
-        Message ("Could not save");
-        SD_PlaySound (NOWAYSND);
-        VL_Delay (1500);
-    }
+        SaveFailed ();
     IN_ClearKeysDown ();
     return ok;
 }
@@ -2111,11 +2074,12 @@ QuickLoad (void)
     DrawMainMenu ();                        // over the question
     hidequickhints = false;
     DrawLSAction (0);
-    LoadTheGame (file, LSA_X + 8, LSA_Y + 5);
+    const boolean loaded = LoadTheGame (file, LSA_X + 8, LSA_Y + 5);
     EndLSAction ();
     fclose (file);
-    ShootSnd ();
-    return true;
+    if (loaded)
+        ShootSnd ();
+    return loaded;
 }
 
 // The bumpers are shown in the rows of Load Game and Save Game, in the color of the row.
@@ -2163,12 +2127,7 @@ int
 CP_SaveGame (int quick)
 {
     int which, exit = 0;
-    FILE *file;
-    char name[13];
-    char savepath[300];
     char input[32] = "";
-
-    strcpy (name, SaveName);
 
     //
     // QUICKSAVE?
@@ -2179,16 +2138,6 @@ CP_SaveGame (int quick)
 
         if (SaveGamesAvail[which])
         {
-            name[7] = which + '0';
-
-            if(configdir[0])
-                snprintf(savepath, sizeof(savepath), "%s/%s", configdir, name);
-            else
-                strcpy(savepath, name);
-
-            unlink (savepath);
-            file = fopen (savepath, "wb");
-
             strcpy (input, &SaveGameNames[which][0]);
 
             // Update the name to the current level if the user left it
@@ -2196,14 +2145,15 @@ CP_SaveGame (int quick)
             if (input[0] == '\0' || SaveGameQuick[which] || StartsWithMapIdentifier(input))
             {
                 FillSaveGameNameWithLevel(input);
-                strcpy (&SaveGameNames[which][0], input);
             }
 
+            if (!WriteTempSave (input) || !MoveTempSave (which))
+            {
+                SaveFailed ();
+                return 0;
+            }
+            strcpy (&SaveGameNames[which][0], input);
             SaveGameQuick[which] = 0;
-            fwrite (input, 1, 32, file);
-            fseek (file, 32, SEEK_SET);
-            SaveTheGame (file, LSA_X + 8, LSA_Y + 5);
-            fclose (file);
 
             return 1;
         }
@@ -2261,8 +2211,6 @@ CP_SaveGame (int quick)
             ShootSnd ();
 
             SetFooter (FOOTER_NAME);
-            name[7] = which + '0';
-
             fontnumber = 0;
             if (!SaveGamesAvail[which])
                 VWB_Bar (LSM_X + LSItems.indent + 1, LSM_Y + which * 13 + 1,
@@ -2273,25 +2221,16 @@ CP_SaveGame (int quick)
                 (LSM_X + LSItems.indent + 2, LSM_Y + which * 13 + 1, input, input, true, 31,
                  LSM_W - LSItems.indent - 30))
             {
+                if (!WriteTempSave (input) || !MoveTempSave (which))
+                {
+                    SaveFailed ();
+                    SetupSaveGames ();
+                    DrawLoadSaveScreen (1);
+                    continue;
+                }
                 SaveGamesAvail[which] = 1;
                 SaveGameQuick[which] = 0;
                 strcpy (&SaveGameNames[which][0], input);
-
-                if(configdir[0])
-                    snprintf(savepath, sizeof(savepath), "%s/%s", configdir, name);
-                else
-                    strcpy(savepath, name);
-
-                unlink (savepath);
-                file = fopen (savepath, "wb");
-                fwrite (input, 32, 1, file);
-                fseek (file, 32, SEEK_SET);
-
-                DrawLSAction (1);
-                SaveTheGame (file, LSA_X + 8, LSA_Y + 5);
-                EndLSAction ();
-
-                fclose (file);
 
                 ShootSnd ();
                 exit = 1;
@@ -4596,52 +4535,17 @@ IntroScreen (void)
 #define XMSCOLOR        (gamelayout->spear ? 0x4f : 0x6c)
 #define FILLCOLOR       14
 
-//      long memory;
-//      long emshere,xmshere;
     int i;
-/*      int ems[10]={100,200,300,400,500,600,700,800,900,1000},
-                xms[10]={100,200,300,400,500,600,700,800,900,1000};
-        int main[10]={32,64,96,128,160,192,224,256,288,320};*/
-
 
     //
     // DRAW MAIN MEMORY
     //
-#ifdef ABCAUS
-    memory = (1023l + mminfo.nearheap + mminfo.farheap) / 1024l;
-    for (i = 0; i < 10; i++)
-        if (memory >= main[i])
-            VWB_Bar (49, 163 - 8 * i, 6, 5, MAINCOLOR - i);
-
-    //
-    // DRAW EMS MEMORY
-    //
-    if (EMSPresent)
-    {
-        emshere = 4l * EMSPagesAvail;
-        for (i = 0; i < 10; i++)
-            if (emshere >= ems[i])
-                VWB_Bar (89, 163 - 8 * i, 6, 5, EMSCOLOR - i);
-    }
-
-    //
-    // DRAW XMS MEMORY
-    //
-    if (XMSPresent)
-    {
-        xmshere = 4l * XMSPagesAvail;
-        for (i = 0; i < 10; i++)
-            if (xmshere >= xms[i])
-                VWB_Bar (129, 163 - 8 * i, 6, 5, XMSCOLOR - i);
-    }
-#else
     for (i = 0; i < 10; i++)
         VWB_Bar (49, 163 - 8 * i, 6, 5, MAINCOLOR - i);
     for (i = 0; i < 10; i++)
         VWB_Bar (89, 163 - 8 * i, 6, 5, EMSCOLOR - i);
     for (i = 0; i < 10; i++)
         VWB_Bar (129, 163 - 8 * i, 6, 5, XMSCOLOR - i);
-#endif
 
 
     //
@@ -4658,9 +4562,6 @@ IntroScreen (void)
 
     if (SoundBlasterPresent)
         VWB_Bar (164, 151, 12, 2, FILLCOLOR);
-
-//    if (SoundSourcePresent)
-//        VWB_Bar (164, 174, 12, 2, FILLCOLOR);
 }
 
 

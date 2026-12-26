@@ -301,7 +301,7 @@ void NewLine (void)
 {
     char    ch;
 
-    if (++rowon == TEXTROWS)
+    if ((int) ++rowon == TEXTROWS)
     {
         //
         // overflowed the page, so skip until next page break
@@ -591,7 +591,6 @@ void CacheLayoutGraphics (void)
                 CA_CacheGrChunk(H_LEFTWINDOWPIC);
                 CA_CacheGrChunk(H_RIGHTWINDOWPIC);
                 CA_CacheGrChunk(H_BOTTOMINFOPIC);
-                //                              CA_CacheMarks ();
                 text = textstart;
                 return;
             }
@@ -734,9 +733,7 @@ void ShowArticle (char *article)
 
 //===========================================================================
 
-#ifdef ARTSEXTERN
 int     endextern = T_ENDART1;
-#endif
 char endfilename[13] = "ENDART1.";
 
 /*
@@ -803,33 +800,18 @@ void OrderingInfo (void)
 //
 void EndText (void)
 {
-#ifdef ARTSEXTERN
     int     artnum;
-#endif
     char    *text;
-#ifndef ARTSEXTERN
-    memptr  layout;
-#endif
 
     ClearMemory ();
 
-#ifdef ARTSEXTERN
     artnum = endextern+gamestate.episode%6;
     CA_CacheGrChunk (artnum);
     text = (char *)grsegs[artnum];
-#else
-    endfilename[6] = '1'+gamestate.episode;
-    CA_LoadFile (endfilename,&layout);
-    text = (char *)layout;
-#endif
 
     ShowArticle (text);
 
-#ifdef ARTSEXTERN
     UNCACHEGRCHUNK(artnum);
-#else
-    free(layout);
-#endif
 
 
     VW_FadeOut();

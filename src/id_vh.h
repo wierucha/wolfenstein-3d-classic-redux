@@ -32,7 +32,6 @@ typedef struct
 
 
 extern	pictabletype	*pictable;
-extern	pictabletype	*picmtable;
 
 extern  byte            fontcolor,backcolor;
 extern	int             fontnumber;
@@ -50,8 +49,6 @@ void VWB_DrawPropString	 (const char *string);
 
 void VWB_DrawTile8 (int x, int y, int tile);
 void VWB_DrawTile8M (int x, int y, int tile);
-void VWB_DrawTile16 (int x, int y, int tile);
-void VWB_DrawTile16M (int x, int y, int tile);
 extern int footerstate;
 enum { FOOTER_SAVES = 1, FOOTER_NAME };
 extern int footeractions;
@@ -59,7 +56,6 @@ void VWB_DrawFooter (void);
 void VWB_RefreshFooter (void);
 void VWB_DrawPic (int x, int y, int chunknum);
 void VWB_DrawPicScaledCoord (int x, int y, int chunknum);
-void VWB_DrawMPic(int x, int y, int chunknum);
 void VWB_Bar (int x, int y, int width, int height, int color);
 #define VWB_BarScaledCoord VL_BarScaledCoord
 void VWB_Plot (int x, int y, int color);

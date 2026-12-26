@@ -175,16 +175,6 @@ void Quit(const char *errorStr, ...);
 #define mapheight       MAPSIZE
 #define mapwidth        MAPSIZE
 
-#ifdef USE_HIRES
-
-#define TEXTURESHIFT    7
-#define TEXTURESIZE     (1<<TEXTURESHIFT)
-#define TEXTUREFROMFIXEDSHIFT 2
-#define TEXTUREMASK     (TEXTURESIZE*(TEXTURESIZE-1))
-
-#define SPRITESCALEFACTOR 1
-
-#else
 
 #define TEXTURESHIFT    6
 #define TEXTURESIZE     (1<<TEXTURESHIFT)
@@ -193,7 +183,6 @@ void Quit(const char *errorStr, ...);
 
 #define SPRITESCALEFACTOR 2
 
-#endif
 
 #define NORTH   0
 #define EAST    1
@@ -228,26 +217,6 @@ typedef enum
     FL_AMBUSH           = 0x00000040,
     FL_NONMARK          = 0x00000080,
     FL_FULLBRIGHT       = 0x00000100,
-#ifdef USE_DIR3DSPR
-    // you can choose one of the following values in wl_act1.cpp
-    // to make a static sprite a directional 3d sprite
-    // (see example at the end of the statinfo array)
-    FL_DIR_HORIZ_MID    = 0x00000200,
-    FL_DIR_HORIZ_FW     = 0x00000400,
-    FL_DIR_HORIZ_BW     = 0x00000600,
-    FL_DIR_VERT_MID     = 0x00000a00,
-    FL_DIR_VERT_FW      = 0x00000c00,
-    FL_DIR_VERT_BW      = 0x00000e00,
-
-    // these values are just used to improve readability of code
-    FL_DIR_NONE         = 0x00000000,
-    FL_DIR_POS_MID      = 0x00000200,
-    FL_DIR_POS_FW       = 0x00000400,
-    FL_DIR_POS_BW       = 0x00000600,
-    FL_DIR_POS_MASK     = 0x00000600,
-    FL_DIR_VERT_FLAG    = 0x00000800,
-    FL_DIR_MASK         = 0x00000e00,
-#endif
     // next free bit is   0x00001000
 } objflag_t;
 
@@ -779,7 +748,6 @@ extern  word horizwall[],vertwall[];
 extern  int32_t    lasttimecount;
 extern  int32_t    frameon;
 
-extern  unsigned screenloc[3];
 
 extern  boolean fizzlein, fpscounter;
 
@@ -808,7 +776,6 @@ typedef struct
 #define SPDDOG          1500
 
 
-void    InitHitRect (objtype *ob, unsigned radius);
 void    SpawnNewObj (unsigned tilex, unsigned tiley, statetype *state);
 void    NewState (objtype *ob, statetype *state);
 
@@ -883,6 +850,9 @@ extern  word      doorposition[MAXDOORS];
 extern  byte      areaconnect[NUMAREAS][NUMAREAS];
 
 extern  boolean   areabyplayer[NUMAREAS];
+
+// Actors of some prototypes stand outside of the numbered areas
+inline boolean AreaByPlayer (unsigned area) { return area < NUMAREAS && areabyplayer[area]; }
 
 extern word     pwallstate;
 extern word     pwallpos;        // amount a pushable wall has been moved (0-63)
@@ -964,15 +934,9 @@ static inline fixed FixedMul(fixed a, fixed b)
 	return (fixed)(((int64_t)a * b + 0x8000) >> 16);
 }
 
-#ifdef PLAYDEMOLIKEORIGINAL
     #define DEMOCHOOSE_ORIG_SDL(orig, sdl) ((demorecord || demoplayback) ? (orig) : (sdl))
     #define DEMOCOND_ORIG                  (demorecord || demoplayback)
     #define DEMOIF_SDL                     if(DEMOCOND_SDL)
-#else
-    #define DEMOCHOOSE_ORIG_SDL(orig, sdl) (sdl)
-    #define DEMOCOND_ORIG                  false
-    #define DEMOIF_SDL
-#endif
 #define DEMOCOND_SDL                   (!DEMOCOND_ORIG)
 
 #define GetTicks() (((Uint32)SDL_GetTicks()*7)/100)
@@ -1025,45 +989,8 @@ static inline longword READLONGWORD(byte *&ptr)
 =============================================================================
 */
 
-#ifdef USE_FEATUREFLAGS
-    // The currently available feature flags
-    #define FF_STARSKY      0x0001
-    #define FF_PARALLAXSKY  0x0002
-    #define FF_CLOUDSKY     0x0004
-    #define FF_RAIN         0x0010
-    #define FF_SNOW         0x0020
 
-    // The ffData... variables contain the 16-bit values of the according corners of the current level.
-    // The corners are overwritten with adjacent tiles after initialization in SetupGameLevel
-    // to avoid interpretation as e.g. doors.
-    extern int ffDataTopLeft, ffDataTopRight, ffDataBottomLeft, ffDataBottomRight;
 
-    /*************************************************************
-     * Current usage of ffData... variables:
-     * ffDataTopLeft:     lower 8-bit: ShadeDefID
-     * ffDataTopRight:    FeatureFlags
-     * ffDataBottomLeft:  CloudSkyDefID or ParallaxStartTexture
-     * ffDataBottomRight: unused
-     *************************************************************/
 
-    // The feature flags are stored as a wall in the upper right corner of each level
-    static inline word GetFeatureFlags()
-    {
-        return ffDataTopRight;
-    }
-
-#endif
-
-#ifdef USE_FLOORCEILINGTEX
-    void DrawFloorAndCeiling(byte *vbuf, unsigned vbufPitch, int min_wallheight);
-#endif
-
-#ifdef USE_PARALLAX
-    void DrawParallax(byte *vbuf, unsigned vbufPitch);
-#endif
-
-#ifdef USE_DIR3DSPR
-    void Scale3DShape(byte *vbuf, unsigned vbufPitch, statobj_t *ob);
-#endif
 
 #endif

@@ -25,7 +25,6 @@ loaded into the data segment
 
 #include "wl_def.h"
 
-#define THREEBYTEGRSTARTS
 
 /*
 =============================================================================
@@ -98,11 +97,7 @@ void CA_CannotOpen(const char *string);
 static int32_t  grstarts[MAXFILECHUNKS + 1];
 static int32_t* audiostarts; // array of offsets in audio / audiot
 
-#ifdef GRHEADERLINKED
-huffnode *grhuffman;
-#else
 huffnode grhuffman[255];
-#endif
 
 int    grhandle = -1;               // handle to EGAGRAPH
 int    maphandle = -1;              // handle to MAPTEMP / GAMEMAPS
@@ -243,8 +238,10 @@ boolean CA_LoadFile (const char *filename, memptr *ptr)
 ============================================================================
 */
 
-static void CAL_HuffExpand(byte *source, byte *dest, int32_t length, huffnode *hufftable)
+// The tiles of Spear of Destiny are fewer than their number says, what is missing becomes 0
+static void CAL_HuffExpand(const byte *source, int32_t sourcelength, byte *dest, int32_t length, huffnode *hufftable)
 {
+    const byte *const sourceend = source + sourcelength;
     byte *end;
     huffnode *headptr, *huffptr;
 
@@ -258,22 +255,27 @@ static void CAL_HuffExpand(byte *source, byte *dest, int32_t length, huffnode *h
 
     end=dest+length;
 
-    byte val = *source++;
-    byte mask = 1;
+    byte val = 0;
+    byte mask = 0;
     word nodeval;
     huffptr = headptr;
     while(1)
     {
+        if(!mask)
+        {
+            if(source>=sourceend)
+            {
+                memset(dest, 0, end - dest);
+                break;
+            }
+            val = *source++;
+            mask = 1;
+        }
         if(!(val & mask))
             nodeval = huffptr->bit0;
         else
             nodeval = huffptr->bit1;
-        if(mask==0x80)
-        {
-            val = *source++;
-            mask = 1;
-        }
-        else mask <<= 1;
+        mask <<= 1;
 
         if(nodeval<256)
         {
@@ -479,12 +481,6 @@ void CAL_SetupGrFile (void)
     int handle;
     byte *compseg;
 
-#ifdef GRHEADERLINKED
-
-    grhuffman = (huffnode *)&EGAdict;
-    grstarts = (int32_t _seg *)FP_SEG(&EGAhead);
-
-#else
 
 //
 // load ???dict.ext (huffman dictionary for graphics files)
@@ -539,7 +535,6 @@ void CAL_SetupGrFile (void)
         *i = (val == 0x00FFFFFF ? -1 : val);
         d += 3;
     }
-#endif
 
 //
 // Open the graphics file, leaving it open until the game is finished
@@ -570,7 +565,7 @@ void CAL_SetupGrFile (void)
         free(filetable);
         return;
     }
-    CAL_HuffExpand(compseg, (byte*)filetable, numpics * sizeof(pictabletype), grhuffman);
+    CAL_HuffExpand(compseg, chunkcomplen, (byte*)filetable, numpics * sizeof(pictabletype), grhuffman);
     free(compseg);
 
     for (int i = STARTPICS; i < TILE8; i++)
@@ -750,10 +745,6 @@ void CAL_SetupAudioFile (void)
 
 void CA_Startup (void)
 {
-#ifdef PROFILE
-    unlink ("PROFILE.TXT");
-    profilehandle = open("PROFILE.TXT", O_CREAT | O_WRONLY | O_TEXT);
-#endif
 
     assert(gamelayout != NULL);
 
@@ -914,6 +905,10 @@ void CA_LoadAllSounds (void)
 {
     unsigned start = STARTPCSOUNDS,i;
 
+    // Already loaded ones stay, one of them may still be playing
+    if (oldsoundmode == SoundMode)
+        goto cachein;
+
     switch (oldsoundmode)
     {
         case sdm_Off:
@@ -971,7 +966,7 @@ cachein:
 ======================
 */
 
-void CAL_ExpandGrChunk (int chunk, int32_t *source)
+static void CAL_ExpandGrChunk (int chunk, int32_t *source, int32_t compressed)
 {
     int32_t    expanded;
 
@@ -1003,6 +998,7 @@ void CAL_ExpandGrChunk (int chunk, int32_t *source)
         // everything else has an explicit size longword
         //
         expanded = *source++;
+        compressed -= 4;
     }
 
     //
@@ -1011,7 +1007,7 @@ void CAL_ExpandGrChunk (int chunk, int32_t *source)
     //
     grsegs[chunk]=(byte *) malloc(expanded);
     CHECKMALLOCRESULT(grsegs[chunk]);
-    CAL_HuffExpand((byte *) source, grsegs[chunk], expanded, grhuffman);
+    CAL_HuffExpand((byte *) source, compressed, grsegs[chunk], expanded, grhuffman);
 }
 
 
@@ -1073,7 +1069,7 @@ void CA_CacheGrChunk (int chunk)
         }
     }
 
-    CAL_ExpandGrChunk (chunk,source);
+    CAL_ExpandGrChunk (chunk,source,compressed);
 
     if (compressed>BUFFERSIZE)
         free(source);
@@ -1133,9 +1129,9 @@ void CA_CacheScreen (int chunk)
 // allocate final space, decompress it, and free bigbuffer
 // Sprites need to have shifts made and various other junk
 //
-    pic = (byte *) malloc(64000);
+    pic = (byte *) calloc(1, 64000);
     CHECKMALLOCRESULT(pic);
-    CAL_HuffExpand((byte *) source, pic, expanded, grhuffman);
+    CAL_HuffExpand((byte *) source, compressed - 4, pic, SDL_min(expanded, 64000), grhuffman);
 
     vbuf = VL_LockSurface(curSurface);
     if(vbuf != NULL)
@@ -1238,8 +1234,8 @@ void CA_CacheMap (int mapnum)
             CA_RLEWexpand (source+1,dest,size,RLEWtag);
         }
 
-        if (compressed>BUFFERSIZE)
-            free(bigbufferseg);
+        free(bigbufferseg);
+        bigbufferseg = NULL;
     }
 }
 

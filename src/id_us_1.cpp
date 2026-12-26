@@ -23,23 +23,17 @@
 #include "wl_def.h"
 #include "padglyph.h"
 
-#if _MSC_VER == 1200            // Visual C++ 6
-	#define vsnprintf _vsnprintf
-#endif
-
 //	Global variables
 		word		PrintX,PrintY;
 		word		WindowX,WindowY,WindowW,WindowH;
 
 //	Internal variables
-#define	ConfigVersion	1
 
 static	boolean		US_Started;
 
 		void		(*USL_MeasureString)(const char *,word *,word *) = VW_MeasurePropString;
 		void		(*USL_DrawString)(const char *) = VWB_DrawPropString;
 
-		SaveGame	Games[MaxSaveGames];
 		HighScore	Scores[MaxScores] =
 					{
 						{"id software-'92",10000,1},

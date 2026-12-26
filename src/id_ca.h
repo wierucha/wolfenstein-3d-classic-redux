@@ -4,11 +4,7 @@
 //===========================================================================
 
 #define NUMMAPS         66              // six more than the game has, for the Rise of the Triad prototype
-#ifdef USE_FLOORCEILINGTEX
-    #define MAPPLANES       3
-#else
     #define MAPPLANES       2
-#endif
 
 #define UNCACHEGRCHUNK(chunk) {if(grsegs[chunk]) {free(grsegs[chunk]); grsegs[chunk]=NULL;}}
 #define UNCACHEAUDIOCHUNK(chunk) {if(audiosegs[chunk]) {free(audiosegs[chunk]); audiosegs[chunk]=NULL;}}

@@ -21,7 +21,6 @@ extern  unsigned scaleFactor;
 extern  unsigned screenXofs;        // where the 320 columns of the original start on a wide screen
 
 extern	boolean  screenfaded;
-extern	unsigned bordercolor;
 
 extern SDL_Color gamepal[256];
 
@@ -38,11 +37,12 @@ void VL_Delay (int ms);             // waits and keeps the picture alive
 
 extern SDL_Renderer *renderer;
 void VL_CreateWindow (const char *title);
+void VL_OpenScreen (const char *title);
+void VL_ChangeResolution (int newscale);
 void VL_SetResolution (int newscale);
 void VL_PickSize (int newscale);
 void VL_GetWindowedSize (int *width, int *height);
 void VL_SetVGAPlaneMode (void);
-void VL_SetTextMode (void);
 void VL_Shutdown (void);
 
 void VL_ConvertPalette(byte *srcpal, SDL_Color *destpal, int numColors);
@@ -76,7 +76,6 @@ void inline VL_ClearScreen(int color)
 }
 
 void VL_MungePic                (byte *source, unsigned width, unsigned height);
-void VL_DrawPicBare             (int x, int y, byte *pic, int width, int height);
 void VL_MemToLatch              (byte *source, int width, int height,
                                     SDL_Surface *destSurface, int x, int y);
 void VL_ScreenToScreen          (SDL_Surface *source, SDL_Surface *dest);
@@ -92,7 +91,6 @@ void inline VL_MemToScreen (byte *source, int width, int height, int x, int y)
         screenXofs + scaleFactor*x, scaleFactor*y);
 }
 
-void VL_MaskedToScreen (byte *source, int width, int height, int x, int y);
 
 void VL_LatchToScreenScaledCoord (SDL_Surface *source, int xsrc, int ysrc,
     int width, int height, int scxdest, int scydest);

@@ -49,7 +49,7 @@ void Rott_CheckKeys (void)
 
     for (objtype *ob = player->next; ob && (nextsprite || turn || weak); ob = ob->next)
     {
-        if ((!ob->active && !areabyplayer[ob->areanumber])
+        if ((!ob->active && !AreaByPlayer (ob->areanumber))
             || abs (ob->tilex - player->tilex) > 2 || abs (ob->tiley - player->tiley) > 2)
             continue;
 

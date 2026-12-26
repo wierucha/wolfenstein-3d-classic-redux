@@ -166,7 +166,6 @@ void NewState (objtype *ob, statetype *state)
     }                                               \
 }
 
-#ifdef PLAYDEMOLIKEORIGINAL
     #define DOORCHECK                                   \
             if(DEMOCOND_ORIG)                           \
                 doornum = temp&63;                      \
@@ -177,13 +176,6 @@ void NewState (objtype *ob, statetype *state)
                 ob->distance = -doornum - 1;            \
                 return true;                            \
             }
-#else
-    #define DOORCHECK                                   \
-            doornum = (int) temp & 127;                 \
-            OpenDoor(doornum);                          \
-            ob->distance = -doornum - 1;                \
-            return true;
-#endif
 
 #define CHECKSIDE(x,y)                                  \
 {                                                       \
@@ -347,14 +339,12 @@ boolean TryWalk (objtype *ob)
         }
     }
 
-#ifdef PLAYDEMOLIKEORIGINAL
     if (DEMOCOND_ORIG && doornum != -1)
     {
         OpenDoor(doornum);
         ob->distance = -doornum-1;
         return true;
     }
-#endif
 
     ob->areanumber =
         *(mapsegs[0] + (ob->tiley<<mapshift)+ob->tilex) - AREATILE;
@@ -741,7 +731,7 @@ void MoveObj (objtype *ob, int32_t move)
     //
     // check to make sure it's not on top of player
     //
-    if (areabyplayer[ob->areanumber])
+    if (AreaByPlayer (ob->areanumber))
     {
         deltax = ob->x - player->x;
         if (deltax < -MINACTORDIST || deltax > MINACTORDIST)
@@ -1287,7 +1277,7 @@ boolean CheckSight (objtype *ob)
     //
     // don't bother tracing a line if the area isn't connected to the player's
     //
-    if (!areabyplayer[ob->areanumber])
+    if (!AreaByPlayer (ob->areanumber))
         return false;
 
     //
@@ -1536,7 +1526,7 @@ boolean SightPlayer (objtype *ob)
     }
     else
     {
-        if (!areabyplayer[ob->areanumber])
+        if (!AreaByPlayer (ob->areanumber))
             return false;
 
         if (ob->flags & FL_AMBUSH)

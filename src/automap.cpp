@@ -3,6 +3,8 @@
 // Map of the rooms that the player has seen and the counter of kills, secrets and treasure.
 // Both are optional, the original has neither.
 
+#include <limits.h>
+
 #include "wl_def.h"
 #include "port.h"
 
