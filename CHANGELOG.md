@@ -1,3 +1,23 @@
+# Wolfenstein 3D Classic Redux 1.2.5 (2026-12-26)
+
+## New
+
+- Added the Rise of the Triad prototype of November 1993, the first one with an engine of its own.
+
+## Fixes
+
+- Fixed a rare crash when a level started while a sound was still playing.
+- Fixed PC speaker sounds, which lost their first notes and ended with wrong ones.
+- Fixed a rare endless noise with PC speaker sounds.
+- Fixed notes of the AdLib music and sounds that could get lost.
+- A saved game is only replaced when the new one is complete. If it can not be written, the game says so and goes on.
+- A damaged saved game or settings file no longer crashes the game.
+- Fixed small errors in the memory use of the prototypes and Spear of Destiny.
+
+## Source
+
+- Removed the features of Wolf4SDL that were never used here: rain, snow, sky, shading and high resolution textures.
+
 # Wolfenstein 3D Classic Redux 1.2.0 (2026-12-25)
 
 ## Spear of Destiny

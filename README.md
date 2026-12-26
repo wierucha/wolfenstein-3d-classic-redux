@@ -1,6 +1,6 @@
 <img src="dist/icon.png" alt="" width="64">
 
-# Wolfenstein 3D Classic Redux 1.2.0
+# Wolfenstein 3D Classic Redux 1.2.5
 
 By [wierucha](https://github.com/wierucha)
 
@@ -63,15 +63,26 @@ Put `wolf3dport.exe` into the folder of the prototype and start it. Each one has
 
 - Wolfenstein 3D of March 12, March 14, April 13, April 16, May 14 and May 30, 1992
 - Rise of the Triad of September 1993, still inside Wolfenstein 3D, with textured floors and ceilings
+- Rise of the Triad of November 1993, the first one with an engine of its own
 
-With a controller, D-pad left and right go to the previous and next level in all prototypes.
+With a controller, D-pad left and right go to the previous and next level in the prototypes, except in the last one with its single level.
 
-| Key in the Rise of the Triad prototype | Xbox / PlayStation | Action |
+| Key in Rise of the Triad of September 1993 | Xbox / PlayStation | Action |
 | --- | --- | --- |
 | Tab+W | D-pad left / right | Go to a map: 1 to 10, or 61 to 66 (61 is empty) |
 | C / F | Y / Triangle held + D-pad up / down | Next ceiling / floor texture |
 | 7 / 8 / 9 / 0 | D-pad down | Textures on both / floor / ceiling / none |
 | M / L | Y / Triangle held + D-pad left / right | Add a guard / dog |
+
+The one of November 1993 is a walk through a level that is far from finished: no sound, no shots, and doors do not stop you.
+
+| Key in Rise of the Triad of November 1993 | Xbox / PlayStation | Action |
+| --- | --- | --- |
+| Backspace | D-pad up | Map, zoom with - and = or the right stick |
+| Enter | D-pad down | Textured floors and ceilings on or off |
+| 7 / 8, - / =, 9 / 0 | | Size of the view, its width, its height |
+
+Detail, widescreen and smooth motion are under Change View in its menu.
 
 ## Build
 

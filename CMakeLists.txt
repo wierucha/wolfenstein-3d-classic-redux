@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.13)
 
 project(
     "Wolfenstein 3D Classic Redux"
-    VERSION 1.2.0
+    VERSION 1.2.5
     LANGUAGES C CXX
 )
 
@@ -18,23 +18,6 @@ set(PROJECT_LOWERNAME "wolfenstein-3d-classic-redux")
 set(BINARY wolf3dport CACHE STRING "Name of the executable")
 
 option(WARNINGS_AS_ERRORS "Treat all compiler warnings as errors" OFF)
-
-# Features that are switched on or off at build time.
-option(ARTSEXTERN "Take the help and end texts from the graphics file" ON)
-option(DEBUGKEYS "Enable the Tab debug keys" ON)
-option(DEMOSEXTERN "Take the demos from the graphics file" ON)
-option(FIXRAINSNOWLEAKS "Fix leaking ceilings, only needed for maps with rain or snow and ceilings" OFF)
-option(PLAYDEMOLIKEORIGINAL "Do not apply bug fixes while playing or recording demos" ON)
-option(USE_CLOUDSKY "Enable cloud sky support (wl_cloudsky.cpp)" OFF)
-option(USE_DIR3DSPR "Enable directional 3D sprites (wl_dir3dspr.cpp)" OFF)
-option(USE_FEATUREFLAGS "Enable the level feature flags (see the bottom of wl_def.h)" OFF)
-option(USE_FLOORCEILINGTEX "Enable floor and ceiling textures in the third map plane (wl_floorceiling.cpp)" OFF)
-option(USE_HIRES "Enable high resolution textures and sprites (128x128)" OFF)
-option(USE_RAIN "Enable rain support (wl_atmos.cpp)" OFF)
-option(USE_SHADING "Enable shading support (wl_shade.cpp)" OFF)
-option(USE_SNOW "Enable snow support (wl_atmos.cpp)" OFF)
-option(USE_STARSKY "Enable star sky support (wl_atmos.cpp)" OFF)
-set(USE_PARALLAX "" CACHE STRING "Enable the parallax sky with this many textures per sky, for example 16")
 
 # Default to -O2 -g unless a build type or configuration is given.
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
@@ -66,6 +49,9 @@ set(SRCS
     smooth.cpp
     signon.cpp
     states.cpp
+    triad.cpp
+    triad_draw.cpp
+    triad_menu.cpp
     wl_act1.cpp
     wl_act2.cpp
     wl_agent.cpp
@@ -79,26 +65,6 @@ set(SRCS
     wl_state.cpp
     wl_text.cpp
 )
-
-# Files that only belong to a feature.
-if(USE_CLOUDSKY)
-    list(APPEND SRCS wl_cloudsky.cpp)
-endif()
-if(USE_DIR3DSPR)
-    list(APPEND SRCS wl_dir3dspr.cpp)
-endif()
-if(USE_FLOORCEILINGTEX)
-    list(APPEND SRCS wl_floorceiling.cpp)
-endif()
-if(USE_PARALLAX)
-    list(APPEND SRCS wl_parallax.cpp)
-endif()
-if(USE_RAIN OR USE_SNOW OR USE_STARSKY)
-    list(APPEND SRCS wl_atmos.cpp)
-endif()
-if(USE_SHADING)
-    list(APPEND SRCS wl_shade.cpp)
-endif()
 
 list(TRANSFORM SRCS PREPEND src/)
 
@@ -121,19 +87,6 @@ target_compile_definitions(intenseflow PRIVATE
     PROJECT_STRING="${PROJECT_NAME} ${PROJECT_VERSION}"
     PROJECT_LOWERNAME="${PROJECT_LOWERNAME}"
 )
-
-foreach(flag IN ITEMS
-        ARTSEXTERN DEBUGKEYS DEMOSEXTERN FIXRAINSNOWLEAKS PLAYDEMOLIKEORIGINAL
-        USE_CLOUDSKY USE_DIR3DSPR USE_FEATUREFLAGS USE_FLOORCEILINGTEX USE_HIRES
-        USE_RAIN USE_SHADING USE_SNOW USE_STARSKY)
-    if(${flag})
-        target_compile_definitions(intenseflow PRIVATE ${flag})
-    endif()
-endforeach()
-
-if(USE_PARALLAX)
-    target_compile_definitions(intenseflow PRIVATE USE_PARALLAX=${USE_PARALLAX})
-endif()
 
 # --- Compiler and linker settings ------------------------------------------
 
