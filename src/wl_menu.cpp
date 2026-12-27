@@ -4343,13 +4343,13 @@ CP_Settings (int)
 // CONTROLLER OPTIONS AND STICK TEST
 //
 ////////////////////////////////////////////////////////////////////
-#define PAD_Y       72
-#define PAD_ROW     14
+#define PAD_Y       66
+#define PAD_ROW     13
 #define PAD_BARX    148
 #define PAD_BARW    146
 #define PAD_TESTY   152
 
-enum { PAD_TURN, PAD_DEADZONE, PAD_RUMBLE, PAD_STICKS, NUMPADOPTIONS };
+enum { PAD_TURN, PAD_DEADZONE, PAD_RUMBLE, PAD_STICKS, PAD_ICONS, NUMPADOPTIONS };
 
 static const struct
 {
@@ -4359,7 +4359,8 @@ static const struct
     {"Turn Speed", "turnspeed", &port_turnspeed, 1, 10, 1},
     {"Dead Zone", "deadzone", &port_deadzone, 6, 60, 6},
     {"Vibration", "rumble", &port_rumble, 0, 100, 10},
-    {"Sticks", "sticks", &port_sticks, STICKS_MODERN, STICKS_CLASSIC, 1}
+    {"Sticks", "sticks", &port_sticks, STICKS_MODERN, STICKS_CLASSIC, 1},
+    {"Buttons", "buttons", &port_padicons, PADICONS_AUTO, PADICONS_DECK, 1}
 };
 
 static void
@@ -4390,6 +4391,7 @@ static void
 DrawPadOptions (int selected)
 {
     static const char *const layouts[] = { "Move / Turn", "Turn / Move", "Classic" };
+    static const char *const icons[] = { "Automatic", "Xbox", "PlayStation", "Steam Deck" };
 
     for (int i = 0; i < NUMPADOPTIONS; i++)
     {
@@ -4401,11 +4403,11 @@ DrawPadOptions (int selected)
         PrintY = y;
         US_Print (padoptions[i].title);
 
-        if (i == PAD_STICKS)
+        if (i >= PAD_STICKS)
         {
             PrintX = PAD_BARX;
             PrintY = y;
-            US_Print (layouts[port_sticks]);
+            US_Print (i == PAD_STICKS ? layouts[port_sticks] : icons[port_padicons]);
             continue;
         }
         const int fill = (*padoptions[i].value - padoptions[i].low) * (PAD_BARW - 12)
@@ -4470,8 +4472,8 @@ CP_PadOptions (int)
             const int old = *value, low = padoptions[selected].low, high = padoptions[selected].high;
 
             *value += (change ? change : 1) * padoptions[selected].step;
-            if (selected == PAD_STICKS)
-                *value = (*value + STICKS_CLASSIC + 1) % (STICKS_CLASSIC + 1);
+            if (selected >= PAD_STICKS)
+                *value = (*value + high + 1) % (high + 1);
             else
                 *value = *value < low ? low : *value > high ? high : *value;
 
@@ -4728,6 +4730,12 @@ CleanupControlPanel (void)
     menuactive = false;
 }
 
+// Which buttons the menu shows, 0 = keys
+static int PadHints (void)
+{
+    return IN_PadActive () ? 1 + IN_PadStyle () : 0;
+}
+
 
 ////////////////////////////////////////////////////////////////////
 //
@@ -4744,7 +4752,7 @@ HandleMenu (CP_iteminfo * item_i, CP_itemtype * items, void (*routine) (int w))
     ControlInfo ci;
     // A button that is still held does not count.
     int held = IN_JoyButtons ();
-    boolean padhints = IN_PadActive ();
+    int padhints = PadHints ();
 
 
     which = item_i->curpos;
@@ -4818,9 +4826,9 @@ HandleMenu (CP_iteminfo * item_i, CP_itemtype * items, void (*routine) (int w))
         }
         if (item_i == &MainItems)
         {
-            if (padhints != IN_PadActive ())
+            if (padhints != PadHints ())
             {
-                padhints = !padhints;
+                padhints = PadHints ();
                 DrawMainMenu ();
                 item_i->curpos = which;
                 DrawMenu (item_i, items);

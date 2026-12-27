@@ -14,6 +14,7 @@ int port_turnspeed = 5;
 int port_deadzone = 24;
 int port_rumble = 100;
 int port_sticks = STICKS_MODERN;
+int port_padicons = PADICONS_AUTO;
 int port_smooth = 1;
 int port_widescreen = 0;
 int port_map = 0;
@@ -53,6 +54,9 @@ static const char defaultsettings[] =
     "; 0 = move left, turn right, 1 = swapped, 2 = move and turn on the left stick\r\n"
     "sticks=0\r\n"
     "\r\n"
+    "; Buttons in the prompts, 0 = the ones of the controller, 1 = Xbox, 2 = PlayStation, 3 = Steam Deck\r\n"
+    "buttons=0\r\n"
+    "\r\n"
     "; Volume 0-100\r\n"
     "soundvolume=100\r\n"
     "musicvolume=100\r\n"
@@ -90,6 +94,8 @@ static void applysetting (const char *key, const char *value)
         port_rumble = clampint(atoi(value), 0, 100);
     else if (!SDL_strcasecmp(key, "sticks"))
         port_sticks = clampint(atoi(value), STICKS_MODERN, STICKS_CLASSIC);
+    else if (!SDL_strcasecmp(key, "buttons"))
+        port_padicons = clampint(atoi(value), PADICONS_AUTO, PADICONS_DECK);
     else if (!SDL_strcasecmp(key, "smooth"))
         port_smooth = atoi(value) != 0;
     else if (!SDL_strcasecmp(key, "widescreen"))

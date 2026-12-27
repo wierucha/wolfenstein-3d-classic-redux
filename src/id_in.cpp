@@ -290,15 +290,25 @@ static const SDL_GamepadButton PadButtons[JOYBUTTONS] =
     SDL_GAMEPAD_BUTTON_DPAD_DOWN, SDL_GAMEPAD_BUTTON_DPAD_LEFT
 };
 
+static SDL_JoystickID firstpad;
+
+// All pads are open, the one that was used last is the one that plays.
 static void OpenPad(SDL_JoystickID id)
 {
-    if(Gamepad || param_joystickindex < 0)
+    if(param_joystickindex < 0 || SDL_GetGamepadFromID(id))
         return;
 
-    Gamepad = SDL_OpenGamepad(id);
-    padused = Gamepad != NULL;
-    if(Gamepad)
-        printf("Controller: %s\n", SDL_GetGamepadName(Gamepad));
+    SDL_Gamepad *const pad = SDL_OpenGamepad(id);
+    if(!pad)
+        return;
+    printf("Controller: %s\n", SDL_GetGamepadName(pad));
+    if(!firstpad)
+        firstpad = id;
+    if(!Gamepad)
+    {
+        Gamepad = pad;
+        padused = true;
+    }
 }
 
 static void OpenFirstPad(int first)
@@ -306,7 +316,7 @@ static void OpenFirstPad(int first)
     int count = 0;
     SDL_JoystickID *const pads = SDL_GetGamepads(&count);
 
-    for(int i = first; pads && i < count && !Gamepad; i++)
+    for(int i = first; pads && i < count; i++)
         OpenPad(pads[i]);
     SDL_free(pads);
 }
@@ -319,18 +329,43 @@ boolean IN_SteamDeck(void)
     return deck != NULL && !strcmp(deck, "1");
 }
 
+// The controls of the Steam Deck look like an Xbox 360 pad.
+static bool IsDeckPad(void)
+{
+    if(!IN_SteamDeck())
+        return false;
+    if(!Gamepad)
+        return true;
+
+    // Steam knows what a pad really is, but does not tell it to every game.
+    if(SDL_GetGamepadSteamHandle(Gamepad))
+        return SDL_GetGamepadVendorForID(SDL_GetGamepadID(Gamepad)) != 0x045e;
+
+    // The own controls are always there, so they are the first ones.
+    return SDL_GetGamepadID(Gamepad) == firstpad;
+}
+
 // The buttons are at the same places on all pads, only their names differ.
 int IN_PadStyle(void)
 {
     // Steam Input shows every pad as an Xbox pad, the real type is still known.
-    switch(Gamepad ? SDL_GetRealGamepadType(Gamepad) : SDL_GAMEPAD_TYPE_UNKNOWN)
+    const SDL_GamepadType type = Gamepad ? SDL_GetRealGamepadTypeForID(SDL_GetGamepadID(Gamepad))
+                                         : SDL_GAMEPAD_TYPE_UNKNOWN;
+
+    if(port_padicons == PADICONS_XBOX)
+        return PADSTYLE_XBOX;
+    if(port_padicons == PADICONS_DECK)
+        return PADSTYLE_DECK;
+    if(port_padicons == PADICONS_PS && type != SDL_GAMEPAD_TYPE_PS3 && type != SDL_GAMEPAD_TYPE_PS4)
+        return PADSTYLE_PS5;
+
+    switch(type)
     {
         case SDL_GAMEPAD_TYPE_PS3: return PADSTYLE_PS3;
         case SDL_GAMEPAD_TYPE_PS4: return PADSTYLE_PS4;
         case SDL_GAMEPAD_TYPE_PS5: return PADSTYLE_PS5;
         case SDL_GAMEPAD_TYPE_XBOXONE: return PADSTYLE_XBOX;
-        // The controls of the Steam Deck look like an Xbox 360 pad.
-        default: return IN_SteamDeck() ? PADSTYLE_DECK : PADSTYLE_XBOX;
+        default: return IsDeckPad() ? PADSTYLE_DECK : PADSTYLE_XBOX;
     }
 }
 
@@ -365,6 +400,11 @@ void IN_HandlePadDevice(const SDL_Event *event)
     if(event->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN ||
        (event->type == SDL_EVENT_GAMEPAD_AXIS_MOTION && abs(event->gaxis.value) > 16000))
     {
+        // Both events have the pad at the same place.
+        SDL_Gamepad *const pad = SDL_GetGamepadFromID(event->gdevice.which);
+
+        if(pad)
+            Gamepad = pad;
         padused = true;
     }
     else if(event->type == SDL_EVENT_KEY_DOWN || event->type == SDL_EVENT_MOUSE_BUTTON_DOWN)
@@ -376,16 +416,29 @@ void IN_HandlePadDevice(const SDL_Event *event)
     {
         OpenPad(event->gdevice.which);
     }
-    else if(event->type == SDL_EVENT_GAMEPAD_REMOVED && Gamepad &&
-            event->gdevice.which == SDL_GetGamepadID(Gamepad))
+    else if(event->type == SDL_EVENT_GAMEPAD_REMOVED)
     {
-        SDL_CloseGamepad(Gamepad);
-        Gamepad = NULL;
-        OpenFirstPad(0);
+        SDL_Gamepad *const pad = SDL_GetGamepadFromID(event->gdevice.which);
+        const bool active = pad && pad == Gamepad;
 
-        // Pause if the batteries die in the middle of a fight.
-        if(!Gamepad && joystickenabled)
-            PauseGame();
+        if(event->gdevice.which == firstpad)
+            firstpad = 0;
+        if(pad)
+            SDL_CloseGamepad(pad);
+        if(active)
+        {
+            int count = 0;
+            SDL_JoystickID *const pads = SDL_GetGamepads(&count);
+
+            Gamepad = NULL;
+            for(int i = 0; pads && i < count && !Gamepad; i++)
+                Gamepad = SDL_GetGamepadFromID(pads[i]);
+            SDL_free(pads);
+
+            // Pause if the batteries die in the middle of a fight.
+            if(joystickenabled)
+                PauseGame();
+        }
     }
 }
 

@@ -9,6 +9,7 @@ extern int port_turnspeed;      // 1 to 10
 extern int port_deadzone;       // percent
 extern int port_rumble;         // percent, 0 = off
 extern int port_sticks;
+extern int port_padicons;       // which buttons are shown
 extern int port_smooth;         // draw frames between the steps of the game
 extern int port_widescreen;
 
@@ -22,6 +23,7 @@ extern int port_bumpsound;      // the sound of walking into a wall
 extern int port_soundvolume;    // percent
 extern int port_musicvolume;
 
+enum { PADICONS_AUTO, PADICONS_XBOX, PADICONS_PS, PADICONS_DECK };
 enum { STICKS_MODERN, STICKS_SWAPPED, STICKS_CLASSIC };
 
 void Port_ReadSettings (void);
