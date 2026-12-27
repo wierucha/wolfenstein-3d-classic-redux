@@ -91,17 +91,26 @@ games () {
     done < <(libraries)
 }
 
+# Copies a file over another one. The old one stays until the new one is complete, also without power or room.
+replace () {
+    if cp -f "$1" "$2.new" && chmod 755 "$2.new" && sync "$2.new" && mv -f "$2.new" "$2"; then
+        return 0
+    fi
+    rm -f "$2.new"
+    return 1
+}
+
 # Steam starts the launcher of Wolfenstein 3D and the DOSBox of Spear of Destiny, the port takes their places.
 install_game () {
     local target original=$1/$3
+    rm -f "$1/importsaves"
     target=$(entry "$1" "$2")
     # Steam puts the original back sometimes, it is kept again then
     if [ -n "$target" ] && ! is_port "$target"; then
-        cp -f "$target" "$original.new" && mv -f "$original.new" "$original" || return 1
+        replace "$target" "$original" || return 1
     fi
     [ -n "$target" ] || target=$1/$2
-    # The game may be running, so the file is replaced and not written to
-    cp -f "$work/wolf3dport.exe" "$target.new" && chmod 755 "$target.new" && mv -f "$target.new" "$target" || return 1
+    replace "$work/wolf3dport.exe" "$target" || return 1
     cp -f "$work/wolf3dport-license.txt" "$1/" || return 1
     if [ -n "$import" ] && has_saves "$1" "$4" "$5"; then
         : > "$1/importsaves"
@@ -111,7 +120,7 @@ install_game () {
 restore_game () {
     local target original
     target=$(entry "$1" "$2"); original=$(entry "$1" "$3")
-    rm -f "$1/importsaves" "$1/wolf3dport-license.txt"
+    rm -f "$1/importsaves" "$1/wolf3dport-license.txt" "$1"/*.exe.new
     [ -n "$target" ] && ! is_port "$target" && { rm -f "$1/$3"; return 0; }
     [ -n "$original" ] || return 1
     mv -f "$original" "${target:-$1/$2}"
