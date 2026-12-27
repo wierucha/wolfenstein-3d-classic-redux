@@ -1278,6 +1278,7 @@ static void play (void)
     while (1)
     {
         IN_ProcessEvents();
+        Paused = false;                 // nothing can happen to the player here, and it would release the mouse
         if (!checkkeys())
             break;
 

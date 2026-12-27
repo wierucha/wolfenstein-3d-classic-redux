@@ -292,10 +292,10 @@ static const SDL_GamepadButton PadButtons[JOYBUTTONS] =
 
 static SDL_JoystickID firstpad;
 
-// All pads are open, the one that was used last is the one that plays.
+// All pads are open, a button on another one switches to it. With --joystick only the chosen one is open.
 static void OpenPad(SDL_JoystickID id)
 {
-    if(param_joystickindex < 0 || SDL_GetGamepadFromID(id))
+    if(param_joystickindex < 0 || (param_joystickindex > 0 && Gamepad) || SDL_GetGamepadFromID(id))
         return;
 
     SDL_Gamepad *const pad = SDL_OpenGamepad(id);
@@ -339,7 +339,10 @@ static bool IsDeckPad(void)
 
     // Steam knows what a pad really is, but does not tell it to every game.
     if(SDL_GetGamepadSteamHandle(Gamepad))
-        return SDL_GetGamepadVendorForID(SDL_GetGamepadID(Gamepad)) != 0x045e;
+    {
+        const Uint16 vendor = SDL_GetGamepadVendorForID(SDL_GetGamepadID(Gamepad));
+        return vendor == 0x28de || vendor == 0;         // Valve
+    }
 
     // The own controls are always there, so they are the first ones.
     return SDL_GetGamepadID(Gamepad) == firstpad;
@@ -403,9 +406,13 @@ void IN_HandlePadDevice(const SDL_Event *event)
         // Both events have the pad at the same place.
         SDL_Gamepad *const pad = SDL_GetGamepadFromID(event->gdevice.which);
 
-        if(pad)
+        // Sticks do not switch, a worn one on a pad that lies around would take over all the time. A button that
+        // is down on both does not either, some drivers show the same pad twice.
+        if(pad && pad != Gamepad && event->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN &&
+           !SDL_GetGamepadButton(Gamepad, (SDL_GamepadButton)event->gbutton.button))
             Gamepad = pad;
-        padused = true;
+        if(pad && pad == Gamepad)
+            padused = true;
     }
     else if(event->type == SDL_EVENT_KEY_DOWN || event->type == SDL_EVENT_MOUSE_BUTTON_DOWN)
     {
@@ -421,24 +428,26 @@ void IN_HandlePadDevice(const SDL_Event *event)
         SDL_Gamepad *const pad = SDL_GetGamepadFromID(event->gdevice.which);
         const bool active = pad && pad == Gamepad;
 
-        if(event->gdevice.which == firstpad)
-            firstpad = 0;
         if(pad)
             SDL_CloseGamepad(pad);
         if(active)
-        {
-            int count = 0;
-            SDL_JoystickID *const pads = SDL_GetGamepads(&count);
-
             Gamepad = NULL;
-            for(int i = 0; pads && i < count && !Gamepad; i++)
-                Gamepad = SDL_GetGamepadFromID(pads[i]);
-            SDL_free(pads);
 
-            // Pause if the batteries die in the middle of a fight.
-            if(joystickenabled)
-                PauseGame();
-        }
+        // Another one that is still there takes its place.
+        SDL_JoystickID *const pads = SDL_GetGamepads(NULL);
+        SDL_JoystickID left = 0;
+        for(int i = 0; pads && pads[i] && !left; i++)
+            if(pads[i] != event->gdevice.which && SDL_GetGamepadFromID(pads[i]))
+                left = pads[i];
+        SDL_free(pads);
+        if(active && left)
+            Gamepad = SDL_GetGamepadFromID(left);
+        if(event->gdevice.which == firstpad)
+            firstpad = left;
+
+        // Pause if the batteries die in the middle of a fight, but not for a pad that is not in use.
+        if(active && padused && joystickenabled)
+            PauseGame();
     }
 }
 
