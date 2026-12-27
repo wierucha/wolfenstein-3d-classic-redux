@@ -1,6 +1,6 @@
 <img src="dist/icon.png" alt="" width="64">
 
-# Wolfenstein 3D Classic Redux 1.2.5
+# Wolfenstein 3D Classic Redux 1.2.6
 
 By [wierucha](https://github.com/wierucha)
 
@@ -21,11 +21,23 @@ Windows may warn about an unknown publisher, because the installer is not signed
 
 Without the installer: for Steam, copy the `DOSBox` folder from the zip into `steamapps\common\Wolfenstein 3D` and replace `launcher_settings.cfg`. For Spear of Destiny in Steam, rename `dosbox.exe` in its `base` folder and put `wolf3dport.exe` there as `dosbox.exe`. For any other copy, put `wolf3dport.exe` next to `VSWAP.WL6` or `VSWAP.SOD` and start it.
 
+## Steam Deck (experimental)
+
+1. In Desktop Mode, download `Install-on-Steam-Deck.desktop` from the Releases page and double-click it. Choose Execute or Continue if it asks.
+2. It finds the Steam versions of both games, also on an SD card, and installs the port. Open it again to update or to go back to the original.
+3. Go back to Gaming Mode and press Play.
+
+If the buttons do not work, choose the template Gamepad With Joystick Trackpad in the controller settings of the game in Steam. If the game does not start, choose Proton Experimental under Compatibility in its properties.
+
+To type a name with the keyboard of the Steam Deck, press STEAM+X. The game pauses when the Steam Deck goes to sleep.
+
+Without the installer: rename `Launcher.exe` in the `DOSBox` folder of Wolfenstein 3D and put `wolf3dport.exe` there as `Launcher.exe`. Spear of Destiny works like on Windows. To install without the internet, download `classic-redux-steam-deck.sh` and run it with `bash`.
+
 ## Features
 
 - Starts with Play in Steam or from the desktop, with the original startup screens
 - All missions of Spear of Destiny in one game, chosen under New Game
-- Xbox and PlayStation controllers: analog movement, vibration, hot-plugging, matching button prompts, remapping
+- Xbox and PlayStation controllers and the Steam Deck: analog movement, vibration, hot-plugging, matching button prompts, remapping
 - Keyboard and mouse controls of the 1992 version by default, can be changed in the menu
 - Quick load and quick save, the last three quick saves are kept in the list
 - Saved games can be renamed and deleted
@@ -44,16 +56,16 @@ Optional, under Settings in the menu:
 - Wall bump sound on or off
 - One sound at a time, like in 1992
 
-| Xbox | PlayStation | Action |
+| Xbox | PlayStation, Steam Deck in brackets if different | Action |
 | --- | --- | --- |
 | Left stick / right stick | Left stick / right stick | Move and strafe / turn |
 | RT | R2 | Fire |
-| A, X | Cross, Square | Open doors, push walls |
+| A, X | Cross, Square (A, X) | Open doors, push walls |
 | LB / RB | L1 / R1 | Previous / next weapon |
 | D-pad | D-pad | Map (up), show or hide the counter (down), if they are on in the settings |
-| Start / Back | Options / touchpad | Menu / pause |
+| Start / Back | Options / touchpad (Menu / View) | Menu / pause |
 | LB / RB in the menu | L1 / R1 in the menu | Quick load / quick save |
-| X / Y in the save list | Square / Triangle in the save list | Delete / rename |
+| X / Y in the save list | Square / Triangle (X / Y) in the save list | Delete / rename |
 
 A PS3 controller works with vibration through [DsHidMini](https://github.com/nefarius/DsHidMini), and [BthPS3](https://github.com/nefarius/BthPS3) for Bluetooth. Set DsHidMini to SXS mode, so that Steam sees a PS3 controller and the game shows the PlayStation buttons.
 
@@ -93,7 +105,7 @@ cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 ```
 
-To cross-compile on Linux, add `-DCMAKE_TOOLCHAIN_FILE=tools/mingw.cmake`. The installer is built with NSIS, see `installer/installer.nsi`.
+To cross-compile on Linux, add `-DCMAKE_TOOLCHAIN_FILE=tools/mingw.cmake`. The installer is built with NSIS, see `installer/installer.nsi`, the one for the Steam Deck with `installer/pack-steam-deck.sh`.
 
 ## Credits
 

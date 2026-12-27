@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.13)
 
 project(
     "Wolfenstein 3D Classic Redux"
-    VERSION 1.2.5
+    VERSION 1.2.6
     LANGUAGES C CXX
 )
 
