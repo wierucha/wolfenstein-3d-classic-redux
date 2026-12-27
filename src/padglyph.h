@@ -1,6 +1,6 @@
 // Wolfenstein 3D Classic Redux, Copyright (C) 2026 wierucha, GPL-2.0
 //
-// Button prompts for Xbox and PlayStation pads, drawn as pixel art that fits the original graphics.
+// Button prompts for Xbox and PlayStation pads and the Steam Deck, drawn as pixel art that fits the original graphics.
 #ifndef PADGLYPH_H
 #define PADGLYPH_H
 

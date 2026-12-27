@@ -27,6 +27,7 @@ enum { STICKS_MODERN, STICKS_SWAPPED, STICKS_CLASSIC };
 void Port_ReadSettings (void);
 void Port_SelectGame (void);
 int Port_ImportSaves (void);
+void Port_ImportRequested (void);
 int Port_CheckData (void);
 const char *Port_FindGame (void);
 bool KnownDataVersion (const char *name);         // wl_menu.cpp

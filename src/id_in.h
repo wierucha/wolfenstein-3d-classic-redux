@@ -140,7 +140,7 @@ extern           ScanCode   LastScan;
 
 #define JOYBUTTONS 16
 
-enum { PADSTYLE_XBOX, PADSTYLE_PS3, PADSTYLE_PS4, PADSTYLE_PS5 };
+enum { PADSTYLE_XBOX, PADSTYLE_DECK, PADSTYLE_PS3, PADSTYLE_PS4, PADSTYLE_PS5 };
 extern           boolean    grabmouse;
 
 
@@ -173,6 +173,7 @@ int     IN_MouseButtons (void);
 boolean IN_JoyPresent();
 void    IN_ToggleFullScreen(void);
 void    IN_HandlePadDevice(const SDL_Event *event);
+boolean IN_SteamDeck(void);
 int     IN_PadStyle(void);          // which buttons to show, PADSTYLE_*
 boolean IN_PadActive(void);         // the pad was used last, show its buttons
 void    IN_GetPadSticks(float *movex, float *movey, float *turnx);

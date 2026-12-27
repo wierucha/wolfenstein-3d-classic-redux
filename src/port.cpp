@@ -177,6 +177,16 @@ void Port_ReadSettings (void)
         file = fopen(path, "wb");
         if (file != NULL)
             fputs(defaultsettings, file);
+
+        // Matches the 800 lines of the screen
+        if (IN_SteamDeck())
+        {
+            if (file != NULL)
+                fclose(file);
+            file = NULL;
+            port_scale = 4;
+            Port_SaveSetting("scale", port_scale);
+        }
     }
     else
     {

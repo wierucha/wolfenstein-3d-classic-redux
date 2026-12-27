@@ -311,6 +311,14 @@ static void OpenFirstPad(int first)
     SDL_free(pads);
 }
 
+// Steam sets this for all games on a Steam Deck, Proton passes it on.
+boolean IN_SteamDeck(void)
+{
+    static const char *const deck = SDL_getenv("SteamDeck");
+
+    return deck != NULL && !strcmp(deck, "1");
+}
+
 // The buttons are at the same places on all pads, only their names differ.
 int IN_PadStyle(void)
 {
@@ -320,13 +328,34 @@ int IN_PadStyle(void)
         case SDL_GAMEPAD_TYPE_PS3: return PADSTYLE_PS3;
         case SDL_GAMEPAD_TYPE_PS4: return PADSTYLE_PS4;
         case SDL_GAMEPAD_TYPE_PS5: return PADSTYLE_PS5;
-        default:                   return PADSTYLE_XBOX;
+        case SDL_GAMEPAD_TYPE_XBOXONE: return PADSTYLE_XBOX;
+        // The controls of the Steam Deck look like an Xbox 360 pad.
+        default: return IN_SteamDeck() ? PADSTYLE_DECK : PADSTYLE_XBOX;
     }
 }
 
 boolean IN_PadActive(void)
 {
     return Gamepad && padused && joystickenabled;
+}
+
+static void PauseGame(void)
+{
+    if(ingame && !demoplayback && !menuactive)
+        Paused = true;
+}
+
+// Pauses if the computer was asleep. The clock goes on then, but nothing else does.
+static void CheckSleep(void)
+{
+    static SDL_Time last;
+    SDL_Time now;
+
+    if(!SDL_GetCurrentTime(&now))
+        return;
+    if(last && now - last > SDL_NS_PER_SECOND * 5)
+        PauseGame();
+    last = now;
 }
 
 // Handles pads that are plugged in, switched on or lost while the game runs.
@@ -355,8 +384,8 @@ void IN_HandlePadDevice(const SDL_Event *event)
         OpenFirstPad(0);
 
         // Pause if the batteries die in the middle of a fight.
-        if(!Gamepad && ingame && !demoplayback && !menuactive && joystickenabled)
-            Paused = true;
+        if(!Gamepad && joystickenabled)
+            PauseGame();
     }
 }
 
@@ -539,6 +568,9 @@ static void HandleWindowEvent(const SDL_Event *event)
 
         case SDL_EVENT_WINDOW_FOCUS_LOST:
             window_focused = false;
+            // The Steam menu of the Steam Deck covers the game.
+            if (IN_SteamDeck())
+                PauseGame();
             break;
 
         default:
@@ -726,6 +758,7 @@ static void processEvent(SDL_Event *event)
 void IN_WaitAndProcessEvents()
 {
     SDL_Event event;
+    CheckSleep();
     // The callers poll the pad as well, so do not sleep until the next event.
     VL_KeepAlive();
     if(!SDL_WaitEventTimeout(&event, 5)) return;
@@ -744,6 +777,7 @@ void IN_ProcessEvents()
 {
     SDL_Event event;
 
+    CheckSleep();
     while (SDL_PollEvent(&event))
     {
         processEvent(&event);

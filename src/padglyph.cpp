@@ -1,6 +1,6 @@
 // Wolfenstein 3D Classic Redux, Copyright (C) 2026 wierucha, GPL-2.0
 //
-// Button prompts for Xbox and PlayStation pads, drawn as pixel art that fits the original graphics.
+// Button prompts for Xbox and PlayStation pads and the Steam Deck, drawn as pixel art that fits the original graphics.
 
 #include "wl_def.h"
 #include "padglyph.h"
@@ -37,6 +37,7 @@ static const char *const names[16] =
     "A", "B", "X", "Y", "LB", "RB", "LT", "RT", "<", ">", "LS", "RS", "^", "}", "v", "{"
 };
 
+// PlayStation and Steam Deck
 static const char *const psnames[16] =
 {
     "", "", "", "", "L1", "R1", "L2", "R2", "", "", "L3", "R3", "^", "}", "v", "{"
@@ -100,7 +101,7 @@ bool PadGlyphPixel (byte ch, bool big, int x, int y, SDL_Color *color)
         if (dx + dy > mid + mid / 2)
             return false;
 
-        if (style != PADSTYLE_XBOX)
+        if (style >= PADSTYLE_PS3)
         {
             static const SDL_Color *const shapecolors[4] = { &psblue, &psred, &pspink, &psgreen };
             const int w = big ? 7 : 5;
@@ -113,7 +114,10 @@ bool PadGlyphPixel (byte ch, bool big, int x, int y, SDL_Color *color)
 
         const int lx = x - (big ? 3 : 3), ly = y - 2;
         const bool lit = letterpixel(names[button][0], big, lx, ly);
-        *color = lit ? (button == 3 ? black : white) : *colors[button];
+        if (style == PADSTYLE_DECK)
+            *color = lit ? white : dark;
+        else
+            *color = lit ? (button == 3 ? black : white) : *colors[button];
         return true;
     }
 
@@ -139,10 +143,21 @@ bool PadGlyphPixel (byte ch, bool big, int x, int y, SDL_Color *color)
         return false;
 
     bool ink;
-    if (button == 9 && style >= PADSTYLE_PS4)
+    if (button == 9 && (style >= PADSTYLE_PS4 || style == PADSTYLE_DECK))
     {
-        // Options: three lines
+        // Options, Menu: three lines
         ink = abs(x - width / 2) <= (big ? 3 : 2) && (y == mid || y == mid - (big ? 3 : 2) || y == mid + (big ? 3 : 2));
+    }
+    else if (button == 8 && style == PADSTYLE_DECK)
+    {
+        // View: two windows, one in front of the other
+        const int w = big ? 7 : 5, h = big ? 5 : 4;
+        const int left = (width - w - 2) / 2, top = (size - h - 2) / 2;
+        const int fx = x - left - 2, fy = y - top - 2, bx = x - left, by = y - top;
+        const bool front = fx >= 0 && fy >= 0 && fx < w && fy < h;
+        const bool frontedge = front && (fx == 0 || fy == 0 || fx == w - 1 || fy == h - 1);
+        const bool backedge = bx >= 0 && by >= 0 && bx < w && by < h && (bx == 0 || by == 0 || bx == w - 1 || by == h - 1);
+        ink = front ? frontedge : backedge;
     }
     else if (button == 8 && style != PADSTYLE_XBOX)
     {
@@ -187,9 +202,10 @@ bool PadMiniPixel (byte ch, int x, int y, SDL_Color *color)
         *color = light;
         return x == 2 || y == 2;
     }
-    const bool xbox = IN_PadStyle() == PADSTYLE_XBOX;
-    *color = colors[!xbox][button & 3];
-    return xbox ? letterpixel(names[button][0], false, x - 1, y) : shapes[button][0][y * PADMINI_SIZE + x] == '#';
+    const int style = IN_PadStyle();
+    const bool letters = style < PADSTYLE_PS3;
+    *color = style == PADSTYLE_DECK ? light : colors[!letters][button & 3];
+    return letters ? letterpixel(names[button][0], false, x - 1, y) : shapes[button][0][y * PADMINI_SIZE + x] == '#';
 }
 
 int PadGlyphIndex (const SDL_Color &color)

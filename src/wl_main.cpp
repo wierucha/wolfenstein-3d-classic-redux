@@ -2024,6 +2024,7 @@ int main (int argc, char *argv[])
     Port_ReadSettings();
     CheckExeSuffix(argv);
     CheckParameters(argc, argv);
+    Port_ImportRequested();
 
     if(!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD))
     {

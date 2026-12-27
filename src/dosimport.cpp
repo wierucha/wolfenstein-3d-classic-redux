@@ -475,3 +475,13 @@ int Port_ImportSaves (void)
     }
     return imported + 256 * failed;
 }
+
+// The installer for the Steam Deck cannot start this program, so it leaves an empty file for the next start.
+void Port_ImportRequested (void)
+{
+    const char *const base = SDL_GetBasePath();
+    const std::string path = std::string(base ? base : "") + "importsaves";
+
+    if (SDL_GetPathInfo(path.c_str(), NULL) && SDL_RemovePath(path.c_str()))
+        Port_ImportSaves();
+}

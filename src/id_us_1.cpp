@@ -503,7 +503,8 @@ static void USL_CopyPadKeys (SDL_Surface *copy, bool restore)
 	}
 }
 
-static void USL_DrawPadKeys (void)
+// Draws the text instead of the letters if there is one.
+static void USL_DrawPadKeys (const char *text = NULL)
 {
 	const int oldpx = px, oldpy = py, oldprintx = PrintX, oldprinty = PrintY, oldfont = fontnumber;
 	const byte oldcolor = fontcolor, oldback = backcolor;
@@ -514,7 +515,17 @@ static void USL_DrawPadKeys (void)
 	DrawOutline(PADKEYS_X, PADKEYS_Y, PADKEYS_W, PADKEYS_H, 0, HIGHLIGHT);
 
 	fontnumber = 1;
-	for (int row = 0; row < PADKEYS_ROWS; row++)
+	if (text != NULL)
+	{
+		word w, h;
+
+		SETFONTCOLOR(0, TEXTCOLOR);
+		VW_MeasurePropString(text, &w, &h);
+		PrintX = PADKEYS_X + (PADKEYS_W - w) / 2;
+		PrintY = PADKEYS_Y + 3 + PADKEYS_CELLH / 2;
+		US_Print(text);
+	}
+	for (int row = 0; row < PADKEYS_ROWS && text == NULL; row++)
 		for (int col = 0; col < PADKEYS_COLS; col++)
 		{
 			const char key[2] = { padkeys[padshift][row][col], 0 };
@@ -653,8 +664,10 @@ US_LineInput(int x,int y,char *buf,const char *def,boolean escok,
 		const int now = IN_JoyButtons(), pressed = now & ~held;
 		held = now;
 
-		// Shown while the pad is in use, a real keyboard hides it again.
-		if (maxwidth && (under != NULL) != !!IN_PadActive())
+		// Shown while the pad is in use, a real keyboard hides it again. On the Steam Deck this is the
+		// keyboard of Steam, it covers the lower half of the screen. The text is shown at the top then.
+		const bool typing = IN_SteamDeck() && !IN_PadActive();
+		if (maxwidth && (under != NULL) != (IN_SteamDeck() || IN_PadActive()))
 		{
 			if (under == NULL)
 				under = USL_OpenPadKeys();
@@ -673,7 +686,9 @@ US_LineInput(int x,int y,char *buf,const char *def,boolean escok,
 		checkkey = true;
 		curtime = GetTimeCount();
 
-		if (under != NULL)
+		if (typing && under != NULL)
+			USL_DrawPadKeys(s);
+		else if (under != NULL)
 		{
 			// The buttons act like keys.
 			const Direction dir = ci.dir;
@@ -713,7 +728,7 @@ US_LineInput(int x,int y,char *buf,const char *def,boolean escok,
 		}
 
 		// After each direction change accept the next change after 250 ms and then everz 125 ms
-		if(under == NULL && (ci.dir != lastdir || (curtime - lastdirtime > TickBase / 4 && curtime - lastdirmovetime > TickBase / 8)))
+		if((under == NULL || typing) && (ci.dir != lastdir || (curtime - lastdirtime > TickBase / 4 && curtime - lastdirmovetime > TickBase / 8)))
 		{
 			if(ci.dir != lastdir)
 			{
