@@ -37,7 +37,7 @@ Without the installer: rename `Launcher.exe` in the `DOSBox` folder of Wolfenste
 
 - Starts with Play in Steam or from the desktop, with the original startup screens
 - All missions of Spear of Destiny in one game, chosen under New Game
-- Xbox and PlayStation controllers and the Steam Deck: analog movement, vibration, hot-plugging, matching button prompts, remapping
+- Xbox and PlayStation controllers and the Steam Deck: analog movement, vibration, hot-plugging, matching button prompts (can also be chosen under Controller Options), remapping
 - Keyboard and mouse controls of the 1992 version by default, can be changed in the menu
 - Quick load and quick save, the last three quick saves are kept in the list
 - Saved games can be renamed and deleted

@@ -3,7 +3,7 @@
 ## Steam Deck (experimental)
 
 - Added an installer for the Steam Deck. It finds the Steam versions of both games, also on an SD card, imports old saved games and can put the original back.
-- Added the buttons of the Steam Deck to all prompts. A connected Xbox One, Xbox Series or PlayStation controller shows its own buttons.
+- Added the buttons of the Steam Deck to all prompts. A connected Xbox or PlayStation controller shows its own buttons.
 - The game pauses when the Steam Deck goes to sleep or the Steam menu takes over.
 - The detail matches the screen of the Steam Deck from the first start.
 - Names can be typed with the keyboard of the Steam Deck (STEAM+X). The name is shown at the top, where the keyboard does not cover it.
@@ -11,6 +11,8 @@
 ## Other
 
 - The game also pauses when a Windows computer goes to sleep.
+- The buttons in the prompts can be chosen under Controller Options, if the automatic choice is not right.
+- With more than one controller, the one that was used last plays.
 
 # Wolfenstein 3D Classic Redux 1.2.5 (2026-12-26)
 
