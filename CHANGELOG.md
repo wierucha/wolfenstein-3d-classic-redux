@@ -12,7 +12,9 @@
 
 - The game also pauses when a Windows computer goes to sleep.
 - The buttons in the prompts can be chosen under Controller Options, if the automatic choice is not right.
-- With more than one controller, the one that was used last plays.
+- With more than one controller, a button on another one switches to it.
+- A controller that switches itself off no longer pauses the game while you play with the keyboard.
+- In the Rise of the Triad prototype of November 1993, the mouse no longer stops working after a pause.
 
 # Wolfenstein 3D Classic Redux 1.2.5 (2026-12-26)
 
