@@ -46,7 +46,7 @@ For the Steam version of Spear of Destiny:
 2. Rename `dosbox.exe`.
 3. Copy `wolf3dport.exe` into the folder and rename it to `dosbox.exe`.
 
-For other installations, copy `wolf3dport.exe` into the game folder, alongside `VSWAP.WL6` or `VSWAP.SOD`, and run it.
+For other installations, copy `wolf3dport.exe` into the folder that contains the game files and run it.
 
 ### Steam Deck (experimental)
 
