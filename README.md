@@ -17,7 +17,7 @@ Play the games as they were in 1992, with support for Xbox and PlayStation contr
 
 ## Supported game versions
 
-* **Wolfenstein 3D:** Full versions 1.1–1.4, shareware versions 1.0–1.4, and the [historical prototypes](#prototypes).
+* **Wolfenstein 3D:** Full versions 1.1-1.4, shareware versions 1.0-1.4, and the [historical prototypes](#prototypes).
 * **Spear of Destiny:** Versions 1.0 and 1.4, including the Return to Danger and Ultimate Challenge missions, if you have them.
 
 The Steam editions work with your existing Steam installations. Other supported copies can be selected manually during installation.
@@ -143,16 +143,16 @@ Supported prototypes:
 
 With a controller, use D-pad left and right to move to the previous or next level in the prototypes. This does not apply to the November 1993 version, which has only one level.
 
-### Rise of the Triad — September 1993
+### Rise of the Triad - September 1993
 
 |Keyboard|Xbox / PlayStation|Action|
 |-|-|-|
-|Tab + W|D-pad left / right|Go to a map: 1–10 or 61–66 (map 61 is empty)|
+|Tab + W|D-pad left / right|Go to a map: 1-10 or 61-66 (map 61 is empty)|
 |C / F|Hold Y / Triangle + D-pad up / down|Change the ceiling / floor texture|
 |7 / 8 / 9 / 0|D-pad down|Textures on both / floor / ceiling / none|
 |M / L|Hold Y / Triangle + D-pad left / right|Add a guard / dog|
 
-### Rise of the Triad — November 1993
+### Rise of the Triad - November 1993
 
 This version is a walkthrough of an unfinished level. It has no sound or weapons, and doors do not stop the player.
 
@@ -160,7 +160,7 @@ This version is a walkthrough of an unfinished level. It has no sound or weapons
 |-|-|-|
 |Backspace|D-pad up|Show the map; zoom with `-` and `=` or the right stick|
 |Enter|D-pad down|Toggle textured floors and ceilings|
-|7 / 8, `-` / `=`, 9 / 0|—|Change the view size, width, and height|
+|7 / 8, `-` / `=`, 9 / 0|-|Change the view size, width, and height|
 
 Detail, widescreen, and smooth movement settings are available under **Change View** in the menu.
 
@@ -209,7 +209,7 @@ The following work is planned for v1.3.0. Some items involve substantial porting
 
    * Preserve all Japanese text.
    * Keep the settings screens consistent with the other games, using the matching thin font.
-   * Make the “ESC EXITS” prompt follow the active controller.
+   * Make the "ESC EXITS" prompt follow the active controller.
 4. **Mac Classic**
 
    * Add support for its own graphics, weapons, levels, and music.
