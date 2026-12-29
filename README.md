@@ -229,25 +229,27 @@ Each feature will have its own toggle in the settings.
 
    * Automatically save the game at the start of each floor.
 
-### Platforms and installation
+### Steam Deck and installation
 
-8. **macOS on Apple silicon**
-
-   * Test the port on an Apple silicon Mac, starting with a MacBook Air M4.
-9. **Steam Deck (experimental)**
+8. **Steam Deck (experimental)**
 
    * Further test and refine the existing Steam Deck support.
-10. **Steam Deck touchscreen**
+9. **Steam Deck touchscreen**
 
-    * Allow players to tap menu items to select them.
+   * Allow players to tap menu items to select them.
+10. **Steam Deck touchpads**
+
+    * Add touchpad support.
 11. **Installation**
 
-    * Provide both an installer and a manual installation option on every supported system.
+    * Provide both an installer and a manual installation option on Windows and Steam Deck.
 
 ## Credits and license
 
 Wolfenstein 3D Classic Redux by [wierucha](https://github.com/wierucha).
+
 Based on [Intenseflow](https://github.com/fabiangreffrath/intenseflow) by Fabian Greffrath and Wolf4SDL by Moritz "Ripper" Kroll, with the original source code by id Software.
+
 Uses [SDL](https://www.libsdl.org) 3.4.22.
 
 Licensed under GPL-2.0. See `license-gpl.txt` for details.
