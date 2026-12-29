@@ -247,9 +247,7 @@ Each feature will have its own toggle in the settings.
 ## Credits and license
 
 Wolfenstein 3D Classic Redux by [wierucha](https://github.com/wierucha).
-
 Based on [Intenseflow](https://github.com/fabiangreffrath/intenseflow) by Fabian Greffrath and Wolf4SDL by Moritz "Ripper" Kroll, with the original source code by id Software.
-
 Uses [SDL](https://www.libsdl.org) 3.4.22.
 
 Licensed under GPL-2.0. See `license-gpl.txt` for details.
