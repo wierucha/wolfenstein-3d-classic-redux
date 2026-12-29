@@ -9,7 +9,6 @@ Play the games as they were in 1992, with support for Xbox and PlayStation contr
 * [Supported game versions](#supported-game-versions)
 * [Installation](#installation)
 * [Features](#features)
-* [Controller reference](#controller-reference)
 * [Prototypes](#prototypes)
 * [Building from source](#building-from-source)
 * [Roadmap: v1.3.0](#roadmap-v130)
@@ -93,6 +92,13 @@ For an offline installation, download `classic-redux-steam-deck.sh` and run it w
 * Keyboard and mouse controls based on the 1992 versions, configurable in the game menu.
 * An on-screen keyboard for entering names with a controller.
 
+All buttons are shown in the game menus. Two shortcuts are worth knowing:
+
+* In the menu, LB / L1 loads and RB / R1 saves a quick save.
+* During the game, D-pad up opens the map and D-pad down shows or hides the counters, if they are enabled in **Settings**.
+
+A PS3 controller needs [DsHidMini](https://github.com/nefarius/DsHidMini) in **SXS mode** for vibration and PlayStation button prompts, and [BthPS3](https://github.com/nefarius/BthPS3) for Bluetooth.
+
 ### Display
 
 * Smooth movement on any display, with the option to turn it off.
@@ -108,28 +114,11 @@ For an offline installation, download `classic-redux-steam-deck.sh` and run it w
 
 The following options can be enabled or disabled under **Settings** in the game menu:
 
-* Automap showing the areas you have explored (Tab or D-pad up).
+* Automap showing the areas you have explored (Tab on the keyboard).
 * Counters for kills, secrets, and treasure.
 * Easier pickups.
 * Wall-bump sound.
 * Limit digitized sound playback to one sound at a time, as in the original 1992 games.
-
-## Controller reference
-
-|Xbox controller|PlayStation controller|Action|
-|-|-|-|
-|Left stick / right stick|Left stick / right stick|Move and strafe / turn|
-|RT|R2|Fire|
-|A / X|Cross / Square|Open doors / push walls|
-|LB / RB|L1 / R1|Previous / next weapon|
-|D-pad|D-pad|Up: map; down: show or hide the counters, if enabled in Settings|
-|Start / Back|Options / touchpad (Steam Deck: Menu / View)|Menu / pause|
-|LB / RB in the menu|L1 / R1 in the menu|Quick load / quick save|
-|X / Y in the save list|Square / Triangle (Steam Deck: X / Y)|Delete / rename|
-
-A PS3 controller supports vibration through [DsHidMini](https://github.com/nefarius/DsHidMini). For Bluetooth support, install [BthPS3](https://github.com/nefarius/BthPS3) as well.
-
-Set DsHidMini to **SXS mode** so Steam recognizes the controller as a PS3 controller and the game displays PlayStation button prompts.
 
 ## Prototypes
 
@@ -228,19 +217,22 @@ Each feature will have its own toggle in the settings.
 7. **Autosave**
 
    * Automatically save the game at the start of each floor.
+8. **Modern controls**
+
+   * Switch to a modern WASD and mouse layout with one setting. The 1992 controls remain the default.
 
 ### Steam Deck and installation
 
-8. **Steam Deck (experimental)**
+9. **Steam Deck (experimental)**
 
    * Further test and refine the existing Steam Deck support.
-9. **Steam Deck touchscreen**
+10. **Steam Deck touchscreen**
 
-   * Allow players to tap menu items to select them.
-10. **Steam Deck touchpads**
+    * Allow players to tap menu items to select them.
+11. **Steam Deck touchpads**
 
     * Add touchpad support.
-11. **Installation**
+12. **Installation**
 
     * Provide both an installer and a manual installation option on Windows and Steam Deck.
 
