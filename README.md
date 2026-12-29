@@ -1,114 +1,257 @@
-<img src="dist/icon.png" alt="" width="64">
+# Wolfenstein 3D Classic Redux
 
-# Wolfenstein 3D Classic Redux 1.2.6
+An unofficial native Windows port of **Wolfenstein 3D** and **Spear of Destiny**, designed to preserve the original gameplay while adding modern conveniences.
 
-By [wierucha](https://github.com/wierucha)
+Play the games as they were in 1992, with support for Xbox and PlayStation controllers, Steam integration, improved display options, quick saves, and more.
 
-Unofficial native Windows port of Wolfenstein 3D and Spear of Destiny. It plays like the original and only adds comfort. The Steam versions start from the Steam library as always, any other copy of the games works as well.
+**The original game files are required and are not included.**
 
-The games themselves are not included. Supported are:
+* [Supported game versions](#supported-game-versions)
+* [Installation](#installation)
+* [Features](#features)
+* [Controller reference](#controller-reference)
+* [Prototypes](#prototypes)
+* [Building from source](#building-from-source)
+* [Roadmap: v1.3.0](#roadmap-v130)
+* [Credits and license](#credits-and-license)
 
-- Wolfenstein 3D: the full versions 1.1 to 1.4, the shareware versions 1.0 to 1.4 and the [prototypes](#prototypes)
-- Spear of Destiny 1.0 and 1.4, with the missions Return to Danger and Ultimate Challenge if you have them
+## Supported game versions
 
-## Install
+* **Wolfenstein 3D:** Full versions 1.1–1.4, shareware versions 1.0–1.4, and the [historical prototypes](#prototypes).
+* **Spear of Destiny:** Versions 1.0 and 1.4, including the Return to Danger and Ultimate Challenge missions, if you have them.
 
-1. Download `Wolfenstein-3D-Classic-Redux-Setup.exe` from the Releases page and open it.
-2. It finds the Steam versions of both games by itself. For any other copy, choose the folder of the game.
-3. Press Play in Steam, or use the new icon on the desktop.
+The Steam editions work with your existing Steam installations. Other supported copies can be selected manually during installation.
 
-Windows may warn about an unknown publisher, because the installer is not signed: click More info, Run anyway. To go back, uninstall it in the Windows settings.
+## Installation
 
-Without the installer: for Steam, copy the `DOSBox` folder from the zip into `steamapps\common\Wolfenstein 3D` and replace `launcher_settings.cfg`. For Spear of Destiny in Steam, rename `dosbox.exe` in its `base` folder and put `wolf3dport.exe` there as `dosbox.exe`. For any other copy, put `wolf3dport.exe` next to `VSWAP.WL6` or `VSWAP.SOD` and start it.
+### Windows installer
 
-## Steam Deck (experimental)
+1. Download `Wolfenstein-3D-Classic-Redux-Setup.exe` from the [Releases](https://github.com/wierucha/wolfenstein-3d-classic-redux/releases) page and run it.
+2. The installer automatically detects Steam installations of both games. For other copies, select the game folder manually.
+3. Launch the game from Steam or use the new desktop shortcut.
 
-1. In Desktop Mode, download `Install-on-Steam-Deck.desktop` from the Releases page and double-click it. Choose Execute or Continue if it asks.
-2. It finds the Steam versions of both games, also on an SD card, and installs the port. Open it again to update or to go back to the original.
-3. Go back to Gaming Mode and press Play.
+Windows may display a warning because the installer is not digitally signed. If you trust the download, select **More info** and then **Run anyway**.
 
-If the buttons do not work, choose the template Gamepad With Joystick Trackpad in the controller settings of the game in Steam. If the game does not start, choose Proton Experimental under Compatibility in its properties.
+To remove the port, uninstall it through Windows Settings.
 
-To type a name with the keyboard of the Steam Deck, press STEAM+X. The game pauses when the Steam Deck goes to sleep.
+### Manual installation on Windows
 
-Without the installer: rename `Launcher.exe` in the `DOSBox` folder of Wolfenstein 3D and put `wolf3dport.exe` there as `Launcher.exe`. Spear of Destiny works like on Windows. To install without the internet, download `classic-redux-steam-deck.sh` and run it with `bash`.
+For the Steam version of Wolfenstein 3D:
+
+1. Copy the `DOSBox` folder from the downloaded archive into `steamapps\common\Wolfenstein 3D`.
+2. Replace `launcher_settings.cfg` when prompted.
+
+For the Steam version of Spear of Destiny:
+
+1. Open the game's `base` folder.
+2. Rename `dosbox.exe`.
+3. Copy `wolf3dport.exe` into the folder and rename it to `dosbox.exe`.
+
+For other installations, copy `wolf3dport.exe` into the game folder, alongside `VSWAP.WL6` or `VSWAP.SOD`, and run it.
+
+### Steam Deck (experimental)
+
+1. Switch to Desktop Mode.
+2. Download `Install-on-Steam-Deck.desktop` from the [Releases](https://github.com/wierucha/wolfenstein-3d-classic-redux/releases) page and double-click it. Choose **Execute** or **Continue** if prompted.
+3. The installer detects the Steam versions of both games, including installations on an SD card, and installs the port.
+4. Return to Gaming Mode and launch the game from Steam.
+
+Run the installer again to update the port or restore the original installation.
+
+If the controller buttons do not work, open the game's controller settings in Steam and select the **Gamepad With Joystick Trackpad** layout.
+
+If the game does not start, open its properties in Steam, go to **Compatibility**, and select **Proton Experimental**.
+
+To open the Steam Deck's on-screen keyboard when entering a name, press **STEAM + X**. The game pauses when the Steam Deck goes to sleep.
+
+### Manual installation on Steam Deck
+
+For Wolfenstein 3D, open the `DOSBox` folder in the game's installation directory, rename `Launcher.exe`, and copy `wolf3dport.exe` into the folder as `Launcher.exe`.
+
+Spear of Destiny can be installed using the same manual procedure as on Windows.
+
+For an offline installation, download `classic-redux-steam-deck.sh` and run it with `bash`.
 
 ## Features
 
-- Starts with Play in Steam or from the desktop, with the original startup screens
-- All missions of Spear of Destiny in one game, chosen under New Game
-- Xbox and PlayStation controllers and the Steam Deck: analog movement, vibration, hot-plugging, matching button prompts (can also be chosen under Controller Options), remapping
-- Keyboard and mouse controls of the 1992 version by default, can be changed in the menu
-- Quick load and quick save, the last three quick saves are kept in the list
-- Saved games can be renamed and deleted
-- On-screen keyboard to type names with a controller
-- The installer can import the saved games of the DOS version
-- Smooth motion on any screen, can be switched off
-- Four levels of detail, from the big pixels of 1992 to a sharp picture, original 4:3 or widescreen
-- Original sound effects and AdLib music, with volume sliders
-- Fixes for bugs of the original
+### Gameplay and saves
 
-Optional, under Settings in the menu:
+* Launches from Steam or the desktop, with the original startup screens.
+* All Spear of Destiny missions are available from a single game menu.
+* Quick save and quick load.
+* The three most recent quick saves are kept in the list.
+* Saved games can be renamed and deleted.
+* The installer can import saved games from the DOS version.
+* Fixes for bugs in the original games.
 
-- Map of the places you have seen (Tab or D-pad up)
-- Counter of kills, secrets and treasure
-- Easier pickups
-- Wall bump sound on or off
-- One sound at a time, like in 1992
+### Controls
 
-| Xbox | PlayStation, Steam Deck in brackets if different | Action |
-| --- | --- | --- |
-| Left stick / right stick | Left stick / right stick | Move and strafe / turn |
-| RT | R2 | Fire |
-| A, X | Cross, Square (A, X) | Open doors, push walls |
-| LB / RB | L1 / R1 | Previous / next weapon |
-| D-pad | D-pad | Map (up), show or hide the counter (down), if they are on in the settings |
-| Start / Back | Options / touchpad (Menu / View) | Menu / pause |
-| LB / RB in the menu | L1 / R1 in the menu | Quick load / quick save |
-| X / Y in the save list | Square / Triangle (X / Y) in the save list | Delete / rename |
+* Xbox and PlayStation controller support, including the Steam Deck.
+* Analog movement, vibration, and hot-plugging.
+* Matching button prompts, with the option to choose a controller type under **Controller Options**.
+* Controller remapping.
+* Keyboard and mouse controls based on the 1992 versions, configurable in the game menu.
+* An on-screen keyboard for entering names with a controller.
 
-A PS3 controller works with vibration through [DsHidMini](https://github.com/nefarius/DsHidMini), and [BthPS3](https://github.com/nefarius/BthPS3) for Bluetooth. Set DsHidMini to SXS mode, so that Steam sees a PS3 controller and the game shows the PlayStation buttons.
+### Display
+
+* Smooth movement on any display, with the option to turn it off.
+* Four levels of visual detail, from the large pixels of the original 1992 games to a sharper image.
+* Original 4:3 aspect ratio or widescreen.
+
+### Audio
+
+* Original sound effects and AdLib music.
+* Separate volume controls.
+
+### Optional features
+
+The following options can be enabled or disabled under **Settings** in the game menu:
+
+* Automap showing the areas you have explored (Tab or D-pad up).
+* Counters for kills, secrets, and treasure.
+* Easier pickups.
+* Wall-bump sound.
+* Limit digitized sound playback to one sound at a time, as in the original 1992 games.
+
+## Controller reference
+
+|Xbox controller|PlayStation controller|Action|
+|-|-|-|
+|Left stick / right stick|Left stick / right stick|Move and strafe / turn|
+|RT|R2|Fire|
+|A / X|Cross / Square|Open doors / push walls|
+|LB / RB|L1 / R1|Previous / next weapon|
+|D-pad|D-pad|Up: map; down: show or hide the counters, if enabled in Settings|
+|Start / Back|Options / touchpad (Steam Deck: Menu / View)|Menu / pause|
+|LB / RB in the menu|L1 / R1 in the menu|Quick load / quick save|
+|X / Y in the save list|Square / Triangle (Steam Deck: X / Y)|Delete / rename|
+
+A PS3 controller supports vibration through [DsHidMini](https://github.com/nefarius/DsHidMini). For Bluetooth support, install [BthPS3](https://github.com/nefarius/BthPS3) as well.
+
+Set DsHidMini to **SXS mode** so Steam recognizes the controller as a PS3 controller and the game displays PlayStation button prompts.
 
 ## Prototypes
 
-Put `wolf3dport.exe` into the folder of the prototype and start it. Each one has its own rules, levels, sounds and screens:
+To run a prototype, copy `wolf3dport.exe` into its folder and start it. Each prototype has its own rules, levels, sounds, and screens.
 
-- Wolfenstein 3D of March 12, March 14, April 13, April 16, May 14 and May 30, 1992
-- Rise of the Triad of September 1993, still inside Wolfenstein 3D, with textured floors and ceilings
-- Rise of the Triad of November 1993, the first one with an engine of its own
+Supported prototypes:
 
-With a controller, D-pad left and right go to the previous and next level in the prototypes, except in the last one with its single level.
+* Wolfenstein 3D: March 12, March 14, April 13, April 16, May 14, and May 30, 1992.
+* Rise of the Triad: September 1993, still based on the Wolfenstein 3D engine, with textured floors and ceilings.
+* Rise of the Triad: November 1993, the first version with its own engine.
 
-| Key in Rise of the Triad of September 1993 | Xbox / PlayStation | Action |
-| --- | --- | --- |
-| Tab+W | D-pad left / right | Go to a map: 1 to 10, or 61 to 66 (61 is empty) |
-| C / F | Y / Triangle held + D-pad up / down | Next ceiling / floor texture |
-| 7 / 8 / 9 / 0 | D-pad down | Textures on both / floor / ceiling / none |
-| M / L | Y / Triangle held + D-pad left / right | Add a guard / dog |
+With a controller, use D-pad left and right to move to the previous or next level in the prototypes. This does not apply to the November 1993 version, which has only one level.
 
-The one of November 1993 is a walk through a level that is far from finished: no sound, no shots, and doors do not stop you.
+### Rise of the Triad — September 1993
 
-| Key in Rise of the Triad of November 1993 | Xbox / PlayStation | Action |
-| --- | --- | --- |
-| Backspace | D-pad up | Map, zoom with - and = or the right stick |
-| Enter | D-pad down | Textured floors and ceilings on or off |
-| 7 / 8, - / =, 9 / 0 | | Size of the view, its width, its height |
+|Keyboard|Xbox / PlayStation|Action|
+|-|-|-|
+|Tab + W|D-pad left / right|Go to a map: 1–10 or 61–66 (map 61 is empty)|
+|C / F|Hold Y / Triangle + D-pad up / down|Change the ceiling / floor texture|
+|7 / 8 / 9 / 0|D-pad down|Textures on both / floor / ceiling / none|
+|M / L|Hold Y / Triangle + D-pad left / right|Add a guard / dog|
 
-Detail, widescreen and smooth motion are under Change View in its menu.
+### Rise of the Triad — November 1993
 
-## Build
+This version is a walkthrough of an unfinished level. It has no sound or weapons, and doors do not stop the player.
 
-Needs CMake and MinGW-w64, SDL is downloaded automatically:
+|Keyboard|Xbox / PlayStation|Action|
+|-|-|-|
+|Backspace|D-pad up|Show the map; zoom with `-` and `=` or the right stick|
+|Enter|D-pad down|Toggle textured floors and ceilings|
+|7 / 8, `-` / `=`, 9 / 0|—|Change the view size, width, and height|
 
-```
+Detail, widescreen, and smooth movement settings are available under **Change View** in the menu.
+
+## Building from source
+
+### Requirements
+
+* CMake
+* Ninja
+* MinGW-w64
+
+SDL is downloaded automatically during the build.
+
+### Build
+
+```bash
 cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 ```
 
-To cross-compile on Linux, add `-DCMAKE_TOOLCHAIN_FILE=tools/mingw.cmake`. The installer is built with NSIS, see `installer/installer.nsi`, the one for the Steam Deck with `installer/pack-steam-deck.sh`.
+To cross-compile on Linux, add the MinGW toolchain file:
 
-## Credits
+```bash
+cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=tools/mingw.cmake
+cmake --build build
+```
 
-Wolfenstein 3D Classic Redux by [wierucha](https://github.com/wierucha). Based on [Intenseflow](https://github.com/fabiangreffrath/intenseflow) by Fabian Greffrath and Wolf4SDL by Moritz "Ripper" Kroll, original source by id Software. Uses [SDL](https://www.libsdl.org) 3.4.22. GPL-2.0, see `license-gpl.txt`.
+The Windows installer is built with NSIS. Its script is `installer/installer.nsi`.
 
-Not affiliated with id Software, Bethesda, Valve, Microsoft or Sony.
+The Steam Deck installer is defined in `installer/pack-steam-deck.sh`.
+
+## Roadmap: v1.3.0
+
+The following work is planned for v1.3.0. Some items involve substantial porting and testing, so details may change as development progresses.
+
+### Game versions
+
+1. **Spear of Destiny demo**
+
+   * The demo already starts, and both levels load.
+   * Title and ending screens still need to be checked.
+2. **Spear of Destiny beta**
+
+   * Connect its own graphics, title screen, high scores, and ending.
+3. **Japanese PC-98 version**
+
+   * Preserve all Japanese text.
+   * Keep the settings screens consistent with the other games, using the matching thin font.
+   * Make the “ESC EXITS” prompt follow the active controller.
+4. **Mac Classic**
+
+   * Add support for its own graphics, weapons, levels, and music.
+   * This is the largest item in the v1.3.0 roadmap.
+5. **DOS version testing**
+
+   * Test the port with every known DOS version of the games.
+
+### New features
+
+Each feature will have its own toggle in the settings.
+
+6. **Pause music**
+
+   * Keep the music playing at 30% volume while the game is paused.
+7. **Autosave**
+
+   * Automatically save the game at the start of each floor.
+
+### Platforms and installation
+
+8. **macOS on Apple silicon**
+
+   * Test the port on an Apple silicon Mac, starting with a MacBook Air M4.
+9. **Steam Deck (experimental)**
+
+   * Further test and refine the existing Steam Deck support.
+10. **Steam Deck touchscreen**
+
+    * Allow players to tap menu items to select them.
+11. **Installation**
+
+    * Provide both an installer and a manual installation option on every supported system.
+
+## Credits and license
+
+Wolfenstein 3D Classic Redux by [wierucha](https://github.com/wierucha).
+
+Based on [Intenseflow](https://github.com/fabiangreffrath/intenseflow) by Fabian Greffrath and Wolf4SDL by Moritz "Ripper" Kroll, with the original source code by id Software.
+
+Uses [SDL](https://www.libsdl.org) 3.4.22.
+
+Licensed under GPL-2.0. See `license-gpl.txt` for details.
+
+Not affiliated with id Software, Bethesda, Valve, Microsoft, or Sony.
