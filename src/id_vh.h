@@ -46,6 +46,8 @@ extern	int             px,py;
 //
 
 void VWB_DrawPropString	 (const char *string);
+#define SMALLFONT 2
+fontstruct *VW_Font (void);
 
 void VWB_DrawTile8 (int x, int y, int tile);
 void VWB_DrawTile8M (int x, int y, int tile);
@@ -94,6 +96,8 @@ void    LoadLatchMem (void);
 void    FreeLatchMem();
 
 void    VL_Flip();
+void    VL_FlipBuffer (void);
+void    VL_UpdateScreenSurface (void);
 void    VH_Startup();
 boolean FizzleFade (SDL_Surface *source, int x1, int y1,
     unsigned width, unsigned height, unsigned frames, boolean abortable);

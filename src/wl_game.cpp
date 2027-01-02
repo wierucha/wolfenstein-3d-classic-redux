@@ -2,6 +2,7 @@
 
 #include <math.h>
 #include "wl_def.h"
+#include "burger.h"
 #include "port.h"
 
 
@@ -25,7 +26,10 @@
 
 boolean         ingame,fizzlein;
 gametype        gamestate;
-byte            bordercol=VIEWCOLOR;        // color of the Change View/Ingame border
+// The darker lines around the view
+#define BORDERSHADE(color, step) (BURGER ? menucolors.shade[step - 1] : (color) - (step))
+
+byte            bordercol=0x7f;        // color of the Change View/Ingame border
 
 int32_t         spearx,speary;
 unsigned        spearangle;
@@ -697,8 +701,8 @@ void SetupGameLevel (void)
 //
 // load the level
 //
-    CA_CacheMap (gamestate.mapon+10*gamestate.episode);
-    mapon-=gamestate.episode*10;
+    CA_CacheMap (gamestate.mapon+EPISODELEVELS*gamestate.episode);
+    mapon-=gamestate.episode*EPISODELEVELS;
 
 
 //
@@ -769,7 +773,10 @@ void SetupGameLevel (void)
 //
 // spawn actors
 //
-    ScanInfoPlane ();
+    if (BURGER)
+        Burger_SpawnThings ();
+    else
+        ScanInfoPlane ();
 
 
 //
@@ -832,7 +839,7 @@ void DrawPlayBorderSides(void)
 	const int vh = viewheight;
 	const int px = scaleFactor; // size of one "pixel"
 
-	const int h  = sh - px * STATUSLINES;
+	const int h  = sh - StatusHeight();
 	const int xl = sw / 2 - vw / 2;
 	const int yl = (h - vh) / 2;
 
@@ -852,15 +859,15 @@ void DrawPlayBorderSides(void)
     {
         // Paint game view border lines
 	    VWB_BarScaledCoord(xl - px, yl - px, vw + px, px,          0);                      // upper border
-	    VWB_BarScaledCoord(xl,      yl + vh, vw + px, px,          bordercol - 2);          // lower border
+	    VWB_BarScaledCoord(xl,      yl + vh, vw + px, px,          BORDERSHADE(bordercol, 2));          // lower border
 	    VWB_BarScaledCoord(xl - px, yl - px, px,      vh + px,     0);                      // left border
-	    VWB_BarScaledCoord(xl + vw, yl - px, px,      vh + px * 2, bordercol - 2);          // right border
-	    VWB_BarScaledCoord(xl - px, yl + vh, px,      px,          bordercol - 3);          // lower left highlight
+	    VWB_BarScaledCoord(xl + vw, yl - px, px,      vh + px * 2, BORDERSHADE(bordercol, 2));          // right border
+	    VWB_BarScaledCoord(xl - px, yl + vh, px,      px,          BORDERSHADE(bordercol, 3));          // lower left highlight
     }
     else
     {
         // Just paint a lower border line
-        VWB_BarScaledCoord(0, yl+vh, vw, px, bordercol-2);       // lower border
+        VWB_BarScaledCoord(0, yl+vh, vw, px, BORDERSHADE(bordercol, 2));       // lower border
     }
 }
 
@@ -885,15 +892,15 @@ void DrawStatusBorder (byte color)
         statusborderw+scaleFactor*8,scaleFactor*(STATUSLINES-4),color);
 
     VWB_BarScaledCoord (statusborderw+scaleFactor*9, screenHeight-scaleFactor*3,
-        scaleFactor*97, scaleFactor*1, color-1);
+        scaleFactor*97, scaleFactor*1, BORDERSHADE(color, 1));
     VWB_BarScaledCoord (statusborderw+scaleFactor*106, screenHeight-scaleFactor*3,
-        scaleFactor*161, scaleFactor*1, color-2);
+        scaleFactor*161, scaleFactor*1, BORDERSHADE(color, 2));
     VWB_BarScaledCoord (statusborderw+scaleFactor*267, screenHeight-scaleFactor*3,
-        scaleFactor*44, scaleFactor*1, color-3);
+        scaleFactor*44, scaleFactor*1, BORDERSHADE(color, 3));
     VWB_BarScaledCoord (screenWidth-statusborderw-scaleFactor*9, screenHeight-scaleFactor*(STATUSLINES-4),
-        scaleFactor*1, scaleFactor*20, color-2);
+        scaleFactor*1, scaleFactor*20, BORDERSHADE(color, 2));
     VWB_BarScaledCoord (screenWidth-statusborderw-scaleFactor*9, screenHeight-scaleFactor*(STATUSLINES/2-4),
-        scaleFactor*1, scaleFactor*14, color-3);
+        scaleFactor*1, scaleFactor*14, BORDERSHADE(color, 3));
 }
 
 
@@ -914,33 +921,33 @@ void DrawPlayBorder (void)
     else
     {
         const int statusborderw = (screenWidth-px*320)/2;
-        VWB_BarScaledCoord (0, screenHeight-px*STATUSLINES,
-            statusborderw+px*8, px*STATUSLINES, bordercol);
-        VWB_BarScaledCoord (screenWidth-statusborderw-px*8, screenHeight-px*STATUSLINES,
-            statusborderw+px*8, px*STATUSLINES, bordercol);
+        VWB_BarScaledCoord (0, screenHeight-StatusHeight(),
+            statusborderw+px*8, StatusHeight(), bordercol);
+        VWB_BarScaledCoord (screenWidth-statusborderw-px*8, screenHeight-StatusHeight(),
+            statusborderw+px*8, StatusHeight(), bordercol);
     }
 
     if((unsigned) viewheight == screenHeight) return;
 
-    VWB_BarScaledCoord (0,0,screenWidth,screenHeight-px*STATUSLINES,bordercol);
+    VWB_BarScaledCoord (0,0,screenWidth,screenHeight-StatusHeight(),bordercol);
 
     const int xl = screenWidth/2-viewwidth/2;
-    const int yl = (screenHeight-px*STATUSLINES-viewheight)/2;
+    const int yl = (screenHeight-StatusHeight()-viewheight)/2;
     VWB_BarScaledCoord (xl,yl,viewwidth,viewheight,0);
 
     if(xl != 0)
     {
         // Paint game view border lines
         VWB_BarScaledCoord(xl-px, yl-px, viewwidth+px, px, 0);                      // upper border
-        VWB_BarScaledCoord(xl, yl+viewheight, viewwidth+px, px, bordercol-2);       // lower border
+        VWB_BarScaledCoord(xl, yl+viewheight, viewwidth+px, px, BORDERSHADE(bordercol, 2));       // lower border
         VWB_BarScaledCoord(xl-px, yl-px, px, viewheight+px, 0);                     // left border
-        VWB_BarScaledCoord(xl+viewwidth, yl-px, px, viewheight+2*px, bordercol-2);  // right border
-        VWB_BarScaledCoord(xl-px, yl+viewheight, px, px, bordercol-3);              // lower left highlight
+        VWB_BarScaledCoord(xl+viewwidth, yl-px, px, viewheight+2*px, BORDERSHADE(bordercol, 2));  // right border
+        VWB_BarScaledCoord(xl-px, yl+viewheight, px, px, BORDERSHADE(bordercol, 3));              // lower left highlight
     }
     else
     {
         // Just paint a lower border line
-        VWB_BarScaledCoord(0, yl+viewheight, viewwidth, px, bordercol-2);       // lower border
+        VWB_BarScaledCoord(0, yl+viewheight, viewwidth, px, BORDERSHADE(bordercol, 2));       // lower border
     }
 }
 
@@ -955,6 +962,12 @@ void DrawPlayBorder (void)
 
 void DrawPlayScreen (void)
 {
+    if (BURGER)
+    {
+        DrawPlayBorder ();
+        Burger_DrawStatus ();
+        return;
+    }
     VWB_DrawPicScaledCoord ((screenWidth-scaleFactor*320)/2,screenHeight-scaleFactor*STATUSLINES,STATUSBARPIC);
     DrawPlayBorder ();
 
@@ -1029,7 +1042,7 @@ void ShowActStatus()
 ==================
 */
 
-char    demoname[13] = "DEMO?.";
+char    demoname[16] = "DEMO?.";
 
 #define MAXDEMOSIZE     8192
 
@@ -1218,7 +1231,7 @@ void PlayDemo (int demonumber)
     // TODO: Seems like the original demo format supports 16 MB demos
     //       But T_DEM00 and T_DEM01 of Wolf have a 0xd8 as third length size...
     demoptr++;
-    Proto_Random (-1);
+    Proto_DemoSeed (demonumber, false);
     lastdemoptr = demoptr-4+length;
 
     VW_FadeOut ();
@@ -1230,6 +1243,7 @@ void PlayDemo (int demonumber)
     demoplayback = true;
 
     SetupGameLevel ();
+    Proto_DemoSeed (demonumber, true);
     StartMusic ();
 
     PlayLoop ();
@@ -1267,6 +1281,17 @@ void Died (void)
     {
         ThreeDRefresh ();
         VW_FadeIn ();
+    }
+
+    if (BURGER)
+    {
+        Burger_DeathScene ();
+        SD_WaitSoundDone ();
+        ClearMemory ();
+        if (--gamestate.lives > -1)
+            Burger_Died ();
+        pwallstate = pwallpos = 0;
+        return;
     }
 
     gamestate.weapon = (weapontype) -1;                     // take away weapon
@@ -1415,10 +1440,17 @@ restartgame:
     do
     {
         if (!loadedgame && !PROTO)
-            gamestate.score = gamestate.oldscore;
+            if (!BURGER)
+                gamestate.score = gamestate.oldscore;
         if(!died || viewsize != 21) DrawScore();
 
         startgame = false;
+        const boolean newfloor = !loadedgame && !died;
+        if (SNESGAME && newfloor && bdata.episodes[0].maps[gamestate.mapon].floor == 1)
+        {
+            Snes_Briefing (bdata.episodes[0].maps[gamestate.mapon].scenario);
+            DrawPlayScreen ();
+        }
         if (!loadedgame)
             SetupGameLevel ();
 
@@ -1439,8 +1471,11 @@ restartgame:
         }
         else StartMusic ();
 
-        if (!died)
+        if (!died || BURGER)
+        {
             PreloadGraphics ();             // TODO: Let this do something useful!
+            died = false;
+        }
         else
         {
             died = false;
@@ -1448,6 +1483,8 @@ restartgame:
         }
 
         DrawLevel ();
+        if (newfloor)
+            AutoSave ();
 
 startplayloop:
         Pad_Release ();
@@ -1500,6 +1537,17 @@ startplayloop:
 
                 ClearMemory ();
 
+                if (BURGER)
+                {
+                    if (Burger_LastLevel ())
+                        goto won;
+                    Burger_LevelCompleted ();
+                    DrawPlayScreen ();
+                    gamestate.oldscore = gamestate.score;
+                    Burger_NextLevel ();
+                    break;
+                }
+
                 LevelCompleted ();              // do the intermission
                 if(viewsize == 21) DrawPlayScreen();
 
@@ -1550,7 +1598,8 @@ startplayloop:
                         //
                         // GOING TO SECRET LEVEL
                         //
-                        if (playstate == ex_secretlevel)
+                        // Before 1.2 the map has no mark for this elevator, it is the one in the tenth column
+                        if (playstate == ex_secretlevel || (RULES <= 110 && gamestate.mapon == 0 && player->tilex == 10))
                             gamestate.mapon = 9;
                         else
                             //
@@ -1594,6 +1643,9 @@ startplayloop:
                 if (gamestate.lives > -1)
                     break;                          // more lives left
 
+                if (BURGER)
+                    Burger_Ending (false);
+
                 VW_FadeOut ();
                 if(screenHeight % 200 != 0)
                     VL_ClearScreen(0);
@@ -1605,6 +1657,21 @@ startplayloop:
                 return;
 
             case ex_victorious:
+            won:
+                if (BURGER)
+                {
+                    Burger_Ending (true);
+                    VW_FadeOut ();
+                    ClearMemory ();
+                    Burger_LevelCompleted ();
+                    if (SNESGAME)
+                        Snes_Credits ();
+                    else
+                        Burger_Farewell ();
+                    CheckHighScore (gamestate.score,gamestate.mapon+1);
+                    ResetScoresMenuItem ();
+                    return;
+                }
                 if(viewsize == 21) DrawPlayScreen();
                 if (!gamelayout->spear)
                 {
@@ -1626,6 +1693,8 @@ startplayloop:
 
             default:
                 if(viewsize == 21) DrawPlayScreen();
+                if (BURGER)
+                    gamestate.keys = 0;
                 ClearMemory ();
                 break;
         }

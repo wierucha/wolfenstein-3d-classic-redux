@@ -13,6 +13,8 @@ extern const char *datadir;
 char *FileCaseExists (const char *path);
 void BuildDataDirList (void);
 bool DataSetComplete (const char *dir, const char *ext, const char *graphext);
+const char *DamagedFile (const char *ext, const char *graphext, bool unknown);     // datacheck.cpp
+void CheckDamage (const char *ext, const char *graphext, bool unknown);
 char *DataFilePath (const char *name, const char *ext);
 char *DataDirListString (void);
 

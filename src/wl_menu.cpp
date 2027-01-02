@@ -15,7 +15,9 @@
 #endif
 
 #include "wl_def.h"
+#include "burger.h"
 #include "padglyph.h"
+#include "pc98.h"
 #include <time.h>
 #include <string>
 #include "port.h"
@@ -101,7 +103,25 @@ CP_itemtype SndMenu[] = {
     {1, STR_ALSB, 0}
 };
 
-enum { CTL_MOUSEENABLE, CTL_MOUSESENS, CTL_JOYENABLE, CTL_CUSTOMIZE, CTL_CUSTOMIZE2, CTL_PADOPTIONS, CTL_ALWAYSRUN, CTL_CROSSHAIR }; // [FG] extended "Customize" menus, toggle always run
+// The other computers have only one kind of sounds.
+static CP_itemtype BurgerSndMenu[] = {
+    {0, "", 0},
+    {0, "", 0},
+    {0, "", 0},
+    {0, "", 0},
+    {0, "", 0},
+    {1, STR_NONE, 0},
+    {1, "On", 0},
+    {0, "", 0},
+    {0, "", 0},
+    {0, "", 0},
+    {1, STR_NONE, 0},
+    {1, "On", 0}
+};
+#define SOUNDMENU (BURGER ? BurgerSndMenu : SndMenu)
+#define SOUNDY    (BURGER ? SM_Y1 - 26 : SM_Y1)          // of the first line
+
+enum { CTL_MOUSEENABLE, CTL_MOUSESENS, CTL_JOYENABLE, CTL_CUSTOMIZE, CTL_CUSTOMIZE2, CTL_PADOPTIONS, CTL_ALWAYSRUN, CTL_CROSSHAIR, CTL_MODERN }; // [FG] extended "Customize" menus, toggle always run
 
 CP_itemtype CtlMenu[] = {
     {0, STR_MOUSEEN, 0},
@@ -111,7 +131,8 @@ CP_itemtype CtlMenu[] = {
     {1, "Customize Mouse/Pad", Custom2Controls}, // [FG] extended "Customize" menus
     {1, "Controller Options", CP_PadOptions},
     {1, "Always Run", 0}, // [FG] toggle always run
-    {1, "Crosshair", 0} // [FG] toggle crosshair
+    {1, "Crosshair", 0}, // [FG] toggle crosshair
+    {1, "Modern Controls", 0}
 };
 
 CP_itemtype NewEmenu[] = {
@@ -133,8 +154,11 @@ CP_itemtype NewMenu[] = {
     {1, STR_DADDY, 0},
     {1, STR_HURTME, 0},
     {1, STR_BRINGEM, 0},
-    {1, STR_DEATH, 0}
+    {1, STR_DEATH, 0},
+    {0, "", 0},                 // Super Nintendo only: a gap and a box of its own
+    {1, "Enter Password", 0}
 };
+static int newskills = 4, newpassword = 5;
 
 CP_itemtype LSMenu[] = {
     {1, "", 0},
@@ -178,25 +202,29 @@ CP_itemtype Cus2Menu[] = {
 CP_iteminfo MainItems = { MENU_X, MENU_Y, lengthof(MainMenu), STARTITEM, 24 },
             SndItems  = { SM_X, SM_Y1, lengthof(SndMenu), 0, 52 },
             LSItems   = { LSM_X, LSM_Y, lengthof(LSMenu), 0, 24 },
-            CtlItems  = { CTL_X, CTL_Y, lengthof(CtlMenu), -1, 56 },
+            CtlItems  = { CTL_X, CTLM_Y, lengthof(CtlMenu), -1, 56 },
             CusItems  = { 8, CST_Y + 13 * 2, lengthof(CusMenu), -1, 0},
             Cus2Items = { 8, CST_Y + 13 * 2, lengthof(Cus2Menu), -1, 0}, // [FG] extended "Customize" menus
             NewEitems = { NE_X, NE_Y, lengthof(NewEmenu), 0, 88 },
-            NewItems  = { NM_X, NM_Y, lengthof(NewMenu), 2, 24 };
+            NewItems  = { NM_X, NM_Y, 4, 2, 24 };
 
-int color_hlite[] = {
-    0,                  // DEACTIVE, set in CheckForEpisodes()
-    HIGHLIGHT,
-    READHCOLOR,
-    0x67
-};
-
-int color_norml[] = {
-    0,                  // DEACTIVE, set in CheckForEpisodes()
-    TEXTCOLOR,
-    READCOLOR,
-    0x6b
-};
+// Color of a menu entry, active is 0 = not possible, 1 = normal, 2 = special, 3 = the episodes to buy
+static int entrycolor (int active, boolean lit)
+{
+    if (PC98 && active)
+        return HIGHLIGHT;       // all of the Japanese texts are white, only the gun shows the choice
+    switch (active)
+    {
+        case 0:
+            return DEACTIVE;
+        case 1:
+            return lit ? HIGHLIGHT : TEXTCOLOR;
+        case 2:
+            return lit ? READHCOLOR : READCOLOR;
+        default:
+            return lit ? 0x67 : 0x6b;
+    }
+}
 
 int EpisodeSelect[6] = { 1 };
 
@@ -225,12 +253,19 @@ static int pickquick;
 static boolean padcancel;           // the last cancel came from the pad
 static boolean menupadcancel;
 
-enum { MENU_RENAME = -5, MENU_DELETE = -4, MENU_QUICKSAVE = -3, MENU_QUICKLOAD = -2 };
+enum { MENU_IDGUYS = -6, MENU_RENAME = -5, MENU_DELETE = -4, MENU_QUICKSAVE = -3, MENU_QUICKLOAD = -2 };
 static void DrawQuickHints (int which);
 static int lastgameon;
 static boolean SettingsItems (const CP_iteminfo *items);
 static void MoveSlider (int which, int direction);
-static boolean QuickSave (void);
+static boolean TapSlider (int which, int x);
+
+#define LSM_TEXTY (BURGER ? 2 : 1)       // the letters are lower than on the PC
+#define FOOTERY 184                     // a tap below this line goes back
+static int menutapx, menutapy;          // the last tap, for screens without a list
+static boolean menutap;
+static boolean QuickSave (boolean silent);
+static int FindQuickSave (boolean newest, int *count);
 static void EndLSAction (void);
 static void SaveGamePath (char *path, size_t size, int slot);
 static boolean hidequickhints;     // they would look out from behind the box
@@ -242,7 +277,7 @@ static int ChooseSaveGame (int loadsave);
 static void FillSaveGameNameWithLevel (char *name);
 static char SaveGameNames[10][32];
 static unsigned SaveGameQuick[10];  // 0 = no quick save, otherwise counts up
-static char SaveName[13] = "savegam?.";
+static char SaveName[16] = "savegam?.";
 char saveextension[5];
 
 
@@ -454,14 +489,14 @@ US_ControlPanel (ScanCode scancode)
     {
         which = HandleMenu (&MainItems, &MainMenu[0], DrawQuickHints);
 
-        if (gamelayout->spear && !gamelayout->spear_demo)
+        if (gamelayout->spear && !gamelayout->spear_demo && HASPIC (IDGUYS1PIC))
         {
             IN_ProcessEvents();
 
             //
             // EASTER EGG FOR SPEAR OF DESTINY!
             //
-            if (Keyboard[sc_I] && Keyboard[sc_D])
+            if (which == MENU_IDGUYS || (Keyboard[sc_I] && Keyboard[sc_D]))
             {
                 VW_FadeOut ();
                 StartCPMusic (XJAZNAZI_MUS);
@@ -535,7 +570,7 @@ US_ControlPanel (ScanCode scancode)
                 break;
 
             case MENU_QUICKSAVE:
-                if (QuickSave ())
+                if (QuickSave (false))
                 {
                     StartGame = 1;
                     VL_FadeOut (0, 255, 0, 0, 0, 10);
@@ -642,7 +677,7 @@ DrawMainMenu (void)
     }
     else
     {
-        strcpy (&MainMenu[backtodemo].string[8], STR_DEMO);
+        strcpy (&MainMenu[backtodemo].string[8], BURGER ? "Title" : STR_DEMO);
         MainMenu[backtodemo].active = 1;
     }
 
@@ -730,6 +765,11 @@ CP_CheckQuick (ScanCode scancode)
         // QUICKSAVE
         //
         case sc_F8:
+            if (port_moderncontrols)
+            {
+                QuickSave (true);
+                return 1;
+            }
             if (SaveGamesAvail[LSItems.curpos] && pickquick)
             {
                 CA_CacheGrChunk (STARTFONT + 1);
@@ -751,6 +791,7 @@ CP_CheckQuick (ScanCode scancode)
                 }
                 else
                 {
+                    CA_CacheGrChunk (STARTFONT + 1);
                     CacheLump (LUMP_BACKDROP);
                     CA_CacheGrChunk (C_CURSOR1PIC);
                 }
@@ -795,6 +836,24 @@ CP_CheckQuick (ScanCode scancode)
         // QUICKLOAD
         //
         case sc_F9:
+            if (port_moderncontrols)
+            {
+                int count;
+                const int slot = FindQuickSave (true, &count);
+
+                if (slot < 0)
+                {
+                    SD_PlaySound (NOWAYSND);
+                    Notice ("There is no quick save yet");
+                    return 1;
+                }
+                LSItems.curpos = slot;
+                CA_CacheGrChunk (STARTFONT + 1);
+                fontnumber = 1;
+                CP_LoadGame (1);
+                fontnumber = 0;
+                return 1;
+            }
             if (SaveGamesAvail[LSItems.curpos] && pickquick)
             {
                 char string[100] = STR_LGC;
@@ -825,6 +884,7 @@ CP_CheckQuick (ScanCode scancode)
                 }
                 else
                 {
+                    CA_CacheGrChunk (STARTFONT + 1);
                     CA_CacheGrChunk (C_CURSOR1PIC);
                     CacheLump (LUMP_BACKDROP);
                 }
@@ -1016,11 +1076,58 @@ ChooseMission (void)
     return which < 0 ? 0 : MissionNumbers[which / MISSIONLINES];
 }
 
+// The episodes of the Macintosh version are files, there can be any number of them.
+static CP_itemtype BurgerEpisodes[10];
+static CP_iteminfo BurgerEpisodeItems = { 72, 0, 0, 0, 28 };
+
+static int
+ChooseBurgerEpisode (void)
+{
+    const int amount = SDL_min ((int) bdata.episodes.size (), (int) lengthof(BurgerEpisodes));
+
+    for (int i = 0; i < amount; i++)
+    {
+        BurgerEpisodes[i].active = 1;
+        snprintf (BurgerEpisodes[i].string, sizeof(BurgerEpisodes[i].string), "%s", bdata.episodes[i].name.c_str ());
+    }
+    BurgerEpisodeItems.amount = (short) amount;
+    BurgerEpisodeItems.y = (short) (125 - amount * 13 / 2);
+
+    ClearMScreen ();
+    VWB_DrawPic (112, 184, C_MOUSELBACKPIC);
+    DrawStripes (10);
+    CA_CacheGrChunk (C_HOWTOUGHPIC);
+    VWB_DrawPic (52, 0, C_HOWTOUGHPIC);
+    DrawWindow (BurgerEpisodeItems.x - 6, BurgerEpisodeItems.y - 6, 330 - 2 * BurgerEpisodeItems.x, amount * 13 + 11, BKGDCOLOR);
+    SETFONTCOLOR (READHCOLOR, BORDCOLOR);
+    fontnumber = 1;
+    PrintY = BurgerEpisodeItems.y - 25;
+    WindowX = 0;
+    WindowW = 320;
+    US_CPrint ("Which episode to play?");
+    DrawMenu (&BurgerEpisodeItems, BurgerEpisodes);
+    DrawMenuGun (&BurgerEpisodeItems);
+    VW_UpdateScreen ();
+    MenuFadeIn ();
+    WaitKeyUp ();
+
+    const int which = HandleMenu (&BurgerEpisodeItems, BurgerEpisodes, NULL);
+    if (which >= 0)
+        ShootSnd ();
+    MenuFadeOut ();
+    return which;
+}
+
 int
 CP_NewGame (int)
 {
     int which, episode, chosenmission = mission;
+    bool password = false;
 
+    if (SNESGAME)
+    {
+        strcpy (NewMenu[newpassword].string, "Enter Password");
+    }
     if (gamelayout->spear)
     {
         UnCacheLump (LUMP_OPTIONS);
@@ -1045,7 +1152,23 @@ CP_NewGame (int)
         return 0;
     }
 
-    if (!gamelayout->spear)
+    if (BURGER)
+    {
+        episode = 0;
+        if (bdata.episodes.size () > 1)
+        {
+            episode = ChooseBurgerEpisode ();
+            if (episode < 0)
+                return 0;
+        }
+        DrawNewGame ();
+        if (ingame && !Confirm (CURGAME))
+        {
+            MenuFadeOut ();
+            return 0;
+        }
+    }
+    else if (!gamelayout->spear)
     {
         DrawNewEpisode ();
         do
@@ -1122,11 +1245,29 @@ CP_NewGame (int)
             }
     }
 
+  skill:
+
     DrawNewGame ();
     which = HandleMenu (&NewItems, &NewMenu[0], DrawNewGameDiff);
+    if (which == newpassword)
+    {
+        // First the password, then the skill
+        ShootSnd ();
+        MenuFadeOut ();
+        if (Snes_EnterPassword ())
+        {
+            // The box shows it now, and it can still be changed
+            password = true;
+            snprintf (NewMenu[newpassword].string, sizeof(NewMenu[newpassword].string), "Password: %s", Snes_EnteredPassword ());
+            NewItems.curpos = Snes_IsBeta () ? 0 : gd_easy;
+        }
+        goto skill;
+    }
     if (which < 0)
     {
         MenuFadeOut ();
+        if (BURGER && bdata.episodes.size () < 2)
+            return 0;
         if (!gamelayout->spear)
         {
             goto firstpart;
@@ -1145,7 +1286,9 @@ CP_NewGame (int)
         SD_WaitSoundDone ();
         Mission_Switch (chosenmission);
     }
-    NewGame (which, episode);
+    NewGame (SNESGAME && Snes_IsBeta () ? (int) gd_easy : which, episode);  // the beta has no skills yet
+    if (password)
+        Snes_UsePassword ();
     StartGame = 1;
     MenuFadeOut ();
 
@@ -1194,9 +1337,54 @@ DrawNewEpisode (void)
 //
 // DRAW NEW GAME MENU
 //
+// The same screen for the versions without the pictures of the PC, it looks like their main menu
+static void
+DrawBurgerNewGame (void)
+{
+    const char *const heading = MACGAME ? "Select a level of difficulty" : Snes_IsBeta () ? "" : "Skill";
+    const bool one = newskills == 1;
+    const int width = MACGAME ? 233 : MENU_W;          // the gun must not touch the left line
+
+    ClearMScreen ();
+    VWB_DrawPic (112, 184, C_MOUSELBACKPIC);
+    DrawStripes (10);
+    CA_CacheGrChunk (C_HOWTOUGHPIC);
+    VWB_DrawPic (52, 0, C_HOWTOUGHPIC);
+
+    NewItems.x = (short) ((319 - width) / 2 + 5);
+    NewItems.indent = MACGAME ? 28 : 24;
+    NewItems.y = MACGAME ? 104 : one ? 100 : 97;
+    fontnumber = 1;
+    SETFONTCOLOR (READHCOLOR, BKGDCOLOR);
+    WindowX = 0;
+    WindowW = 320;
+    PrintY = NewItems.y - (MACGAME ? 29 : 25);
+    US_CPrint (heading);
+
+    if (MACGAME)
+        DrawWindow (NewItems.x - 5, NewItems.y - 10, width, NM_H, BKGDCOLOR);
+    else
+    {
+        // The start and the password are two equal boxes in the beta
+        DrawWindow (NewItems.x - 5, NewItems.y - (one ? 3 : 5), width, newskills * 13 + (one ? 5 : 9), BKGDCOLOR);
+        DrawWindow (NewItems.x - 5, NewItems.y + newpassword * 13 - 3, width, 18, BKGDCOLOR);
+    }
+
+    DrawMenu (&NewItems, &NewMenu[0]);
+    DrawNewGameDiff (NewItems.curpos);
+    VW_UpdateScreen ();
+    MenuFadeIn ();
+    WaitKeyUp ();
+}
+
 void
 DrawNewGame (void)
 {
+    if (BURGER)
+    {
+        DrawBurgerNewGame ();
+        return;
+    }
     ClearMScreen ();
     VWB_DrawPic (112, 184, C_MOUSELBACKPIC);
 
@@ -1212,7 +1400,7 @@ DrawNewGame (void)
         PrintY = NM_Y - 45;
         US_Print ("How tough are you?");
     }
-    else if (!gamelayout->spear)
+    else if (!HASPIC (C_HOWTOUGHPIC))
     {
         US_Print ("How tough are you?");
     }
@@ -1240,8 +1428,15 @@ DrawNewGameDiff (int w)
 {
     if (PROTOMARCH)
         VWB_DrawPic (NM_X + 165, NM_Y - 7, w + C_EASYPIC);
+    else if (SNESGAME)
+        return;                 // only text on the cartridge as well
     else
-        VWB_DrawPic (NM_X + 185, NM_Y + 7, w + C_BABYMODEPIC);
+    {
+        if (MACGAME)            // the faces of the First Encounter have different sizes
+            VWB_Bar (NewItems.x + 189, NewItems.y + 5, 28, 37, BKGDCOLOR);
+        if (!Burger_DrawPortrait (w, NewItems.x + 189, NewItems.y + 5))
+            VWB_DrawPic (NM_X + 185, NM_Y + 7, w + C_BABYMODEPIC);
+    }
 }
 
 
@@ -1262,13 +1457,20 @@ CP_Sound (int)
         CacheLump (LUMP_SOUND);
     }
 
+    if (BURGER)
+    {
+        SndItems.y = SOUNDY;
+        SndItems.curpos = SDL_max (SndItems.curpos, (short) 5);
+    }
     DrawSoundMenu ();
     MenuFadeIn ();
     WaitKeyUp ();
 
     do
     {
-        which = HandleMenu (&SndItems, &SndMenu[0], NULL);
+        which = HandleMenu (&SndItems, SOUNDMENU, NULL);
+        if (BURGER && which == 6)
+            which = 7;
         //
         // HANDLE MENU CHOICES
         //
@@ -1384,9 +1586,10 @@ DrawSoundMenu (void)
     ClearMScreen ();
     VWB_DrawPic (112, 184, C_MOUSELBACKPIC);
 
-    DrawWindow (SM_X - 8, SM_Y1 - 3, SM_W, SM_H1, BKGDCOLOR);
-    DrawWindow (SM_X - 8, SM_Y2 - 3, SM_W, SM_H2, BKGDCOLOR);
-    DrawWindow (SM_X - 8, SM_Y3 - 3, SM_W, SM_H3, BKGDCOLOR);
+    if (!BURGER)
+        DrawWindow (SM_X - 8, SM_Y1 - 3, SM_W, SM_H1, BKGDCOLOR);
+    DrawWindow (SM_X - 8, SOUNDY + 5 * 13 - 3, SM_W, BURGER ? SM_H3 : SM_H2, BKGDCOLOR);
+    DrawWindow (SM_X - 8, SOUNDY + 10 * 13 - 3, SM_W, SM_H3, BKGDCOLOR);
 
     //
     // IF NO ADLIB, NON-CHOOSENESS!
@@ -1402,13 +1605,14 @@ DrawSoundMenu (void)
     if (!SoundBlasterPresent)
         SndMenu[5].active = 0;
 
-    DrawMenu (&SndItems, &SndMenu[0]);
-    VWB_DrawPic (100, SM_Y1 - 20, C_FXTITLEPIC);
-    VWB_DrawPic (100, SM_Y2 - 20, C_DIGITITLEPIC);
-    VWB_DrawPic (100, SM_Y3 - 20, C_MUSICTITLEPIC);
+    DrawMenu (&SndItems, SOUNDMENU);
+    if (!BURGER)
+        VWB_DrawPic (100, SM_Y1 - 20, C_FXTITLEPIC);
+    VWB_DrawPic (100, SOUNDY + 5 * 13 - 20, C_DIGITITLEPIC);
+    VWB_DrawPic (100, SOUNDY + 10 * 13 - 20, C_MUSICTITLEPIC);
 
     for (i = 0; i < SndItems.amount; i++)
-        if (SndMenu[i].string[0])
+        if (SOUNDMENU[i].string[0])
         {
             //
             // DRAW SELECTED/NOT SELECTED GRAPHIC BUTTONS
@@ -1439,8 +1643,9 @@ DrawSoundMenu (void)
                     if (DigiMode == sds_Off)
                         on = 1;
                     break;
+                case 6:
                 case 7:
-                    if (DigiMode == sds_SoundBlaster)
+                    if (DigiMode == sds_SoundBlaster && (i == 7 || BURGER))
                         on = 1;
                     break;
 
@@ -1458,9 +1663,9 @@ DrawSoundMenu (void)
             }
 
             if (on)
-                VWB_DrawPic (SM_X + 24, SM_Y1 + i * 13 + 2, C_SELECTEDPIC);
+                VWB_DrawPic (SM_X + 24, SOUNDY + i * 13 + 2, C_SELECTEDPIC);
             else
-                VWB_DrawPic (SM_X + 24, SM_Y1 + i * 13 + 2, C_NOTSELECTEDPIC);
+                VWB_DrawPic (SM_X + 24, SOUNDY + i * 13 + 2, C_NOTSELECTEDPIC);
         }
 
     DrawMenuGun (&SndItems);
@@ -1484,12 +1689,12 @@ DrawLSAction (int which)
     CA_CacheGrChunk (STARTFONT + 1);
     CA_CacheGrChunk (C_DISKLOADING1PIC);
     CA_CacheGrChunk (C_DISKLOADING2PIC);
-    DrawWindow (LSA_X, LSA_Y, LSA_W, LSA_H, TEXTCOLOR);
+    DrawWindow (LSA_X, LSA_Y, LSA_W, LSA_H, BOXCOLOR);
     DrawOutline (LSA_X, LSA_Y, LSA_W, LSA_H, 0, HIGHLIGHT);
     VWB_DrawPic (LSA_X + 8, LSA_Y + 5, C_DISKLOADING1PIC);
 
     fontnumber = 1;
-    SETFONTCOLOR (0, TEXTCOLOR);
+    SETFONTCOLOR (0, BOXCOLOR);
     PrintX = LSA_X + 46;
     PrintY = LSA_Y + 13;
 
@@ -1699,7 +1904,7 @@ TempSavePath (char *path, size_t size)
 
 // Saves the game to a file of its own. The old one is only replaced when the new one is complete.
 static boolean
-WriteTempSave (const char *title)
+WriteTempSave (const char *title, boolean silent = false)
 {
     char temp[300];
 
@@ -1708,10 +1913,15 @@ WriteTempSave (const char *title)
     if (file == NULL)
         return false;
 
-    DrawLSAction (1);
     fwrite (title, 1, 32, file);
-    SaveTheGame (file, LSA_X + 8, LSA_Y + 5);
-    EndLSAction ();
+    if (silent)
+        SaveTheGame (file, 0, 0);
+    else
+    {
+        DrawLSAction (1);
+        SaveTheGame (file, LSA_X + 8, LSA_Y + 5);
+        EndLSAction ();
+    }
 
     const boolean ok = !ferror (file);
     return fclose (file) == 0 && ok;
@@ -1778,7 +1988,7 @@ RenameSaveGame (int slot)
     while (Keyboard[sc_R])              // it would be typed otherwise
         IN_WaitAndProcessEvents ();
     fontnumber = 0;
-    ok = US_LineInput (LSM_X + LSItems.indent + 2, LSM_Y + slot * 13 + 1, input, input, true, 31,
+    ok = US_LineInput (LSM_X + LSItems.indent + 2, LSM_Y + slot * 13 + LSM_TEXTY, input, input, true, 31,
                        LSM_W - LSItems.indent - 30);
     fontnumber = 1;
 
@@ -1842,7 +2052,7 @@ PrintLSEntry (int w, int color)
     DrawOutline (LSM_X + LSItems.indent, LSM_Y + w * 13, LSM_W - LSItems.indent - 15, 11, color,
                  color);
     PrintX = LSM_X + LSItems.indent + 2;
-    PrintY = LSM_Y + w * 13 + 1;
+    PrintY = LSM_Y + w * 13 + LSM_TEXTY;
     fontnumber = 0;
 
     if (SaveGamesAvail[w])
@@ -1906,6 +2116,11 @@ static void FillSaveGameNameWithLevel(char *name)
         else
             snprintf(name, sizeof(SaveGameNames[0]), "MAP%02d", gamestate.mapon + 1);
     }
+    else if (BURGER)
+    {
+        const bmapinfo_t &info = bdata.episodes[gamestate.episode].maps[gamestate.mapon];
+        snprintf(name, sizeof(SaveGameNames[0]), "Floor %d-%d", info.scenario, info.floor);
+    }
     else
         snprintf(name, sizeof(SaveGameNames[0]), "E%dM%d", gamestate.episode + 1, gamestate.mapon + 1);
 }
@@ -1922,6 +2137,8 @@ static void FillSaveGameNameWithLevel(char *name)
 #define MAXQUICKSAVES 3
 #define QUICKTITLE "Quick "
 #define QUICKMARK 'Q'
+#define AUTOTITLE "Auto "
+#define AUTOMARK 'A'
 
 static unsigned
 QuickNumber (const char *header)
@@ -1959,10 +2176,70 @@ QuickSaveExists (void)
     return FindQuickSave (true, &count) >= 0;
 }
 
-static boolean
-QuickSave (void)
+static void
+SaveTitle (char *title, const char *type, unsigned number, char mark)
 {
-    char path[300], title[32] = "", level[32] = "";
+    // The time tells the saved games of a level apart.
+    const time_t now = time (NULL);
+    const struct tm *const clock = localtime (&now);
+    char level[32] = "";
+
+    memset (title, 0, 32);
+    FillSaveGameNameWithLevel (level);
+    snprintf (title, 27, "%s%s %02d:%02d", type, level, clock ? clock->tm_hour : 0, clock ? clock->tm_min : 0);
+    for (int i = 0; i < 4; i++)
+        title[27 + i] = (char) (number >> 8 * i);
+    title[31] = mark;
+}
+
+// At the start of a floor. It has a slot of its own that no other saved game is in, the next autosave
+// replaces it. A saved game that the player renamed is not an autosave any more.
+void
+AutoSave (void)
+{
+    char title[32], path[300];
+    int slot = -1;
+
+    if (!port_autosave || demoplayback || demorecord || PROTOMARCH)
+        return;
+
+    for (int i = 0; i < 10 && slot < 0; i++)
+        if (SaveGamesAvail[i])
+        {
+            SaveGamePath (path, sizeof(path), i);
+            if (FILE *const file = fopen (path, "rb"))
+            {
+                if (fread (title, sizeof(title), 1, file) == 1 && title[31] == AUTOMARK && title[26] == '\0'
+                    && !strncmp (title, AUTOTITLE, strlen (AUTOTITLE)))
+                    slot = i;
+                fclose (file);
+            }
+        }
+    for (int i = 9; i >= 0 && slot < 0; i--)
+        if (!SaveGamesAvail[i])
+            slot = i;
+    if (slot < 0)
+    {
+        Notice ("No free slot for the autosave");
+        return;
+    }
+
+    SaveTitle (title, AUTOTITLE, 1, AUTOMARK);
+    if (WriteTempSave (title, true) && MoveTempSave (slot))
+    {
+        SaveGamesAvail[slot] = 1;
+        strcpy (SaveGameNames[slot], title);
+        SaveGameQuick[slot] = 0;
+        Notice ("Autosave");
+    }
+    else
+        Notice ("Could not save");
+}
+
+static boolean
+QuickSave (boolean silent)
+{
+    char path[300], title[32];
     int count, slot;
     unsigned number = 1;
     boolean ok;
@@ -1978,25 +2255,26 @@ QuickSave (void)
     if (slot < 0 && count == 0)
     {
         SD_PlaySound (NOWAYSND);
+        if (silent)
+        {
+            Notice ("All ten slots are in use");
+            return false;
+        }
         Message ("All ten slots are in use.\nDelete a saved game first.");
         VL_Delay (2500);
         IN_ClearKeysDown ();
         return false;
     }
 
-    // The time tells the quick saves of a level apart.
-    const time_t now = time (NULL);
-    const struct tm *const clock = localtime (&now);
-    FillSaveGameNameWithLevel (level);
-    snprintf (title, 27, QUICKTITLE "%s %02d:%02d", level, clock ? clock->tm_hour : 0, clock ? clock->tm_min : 0);
-    for (int i = 0; i < 4; i++)
-        title[27 + i] = (char) (number >> 8 * i);
-    title[31] = QUICKMARK;
+    SaveTitle (title, QUICKTITLE, number, QUICKMARK);
 
-    hidequickhints = true;
-    DrawMainMenu ();
-    hidequickhints = false;
-    ok = WriteTempSave (title);
+    if (!silent)
+    {
+        hidequickhints = true;
+        DrawMainMenu ();
+        hidequickhints = false;
+    }
+    ok = WriteTempSave (title, silent);
     if (ok)
     {
         // The slots in use from top to bottom, with the new one
@@ -2044,7 +2322,9 @@ QuickSave (void)
         SaveGameQuick[slot] = number;
     }
 
-    if (ok)
+    if (silent)
+        Notice (ok ? "Quick save" : "Could not save");
+    else if (ok)
         ShootSnd ();
     else
         SaveFailed ();
@@ -2082,22 +2362,35 @@ QuickLoad (void)
     return loaded;
 }
 
-// The bumpers are shown in the rows of Load Game and Save Game, in the color of the row.
+// The bumpers are shown behind Load Game and Save Game in the color of the row, like another word of it. The letters of
+// the DOS versions are too wide for that, they have a smaller word at the edge of the box.
 static void
 DrawQuickHint (int row, byte button, boolean selected)
 {
+    const boolean narrow = BURGER || PC98;
     const int y = MainItems.y + row * 13;
+    int x = PC98 ? 180 : 194;
     SDL_Color color;
 
+    fontnumber = 1;
+    if (BURGER)
+    {
+        word load, save, height;
+
+        VW_MeasurePropString (MainMenu[loadgame].string, &load, &height);
+        VW_MeasurePropString (MainMenu[savegame].string, &save, &height);
+        x = MainItems.x + MainItems.indent + SDL_max (load, save) + 12;
+    }
     SetTextColor (&MainMenu[row], selected);
     for (int j = 0; j < PadGlyphSize (true); j++)
         for (int i = 0; i < PadGlyphWidth (button, true); i++)
             if (PadGlyphPixel (button, true, i, j, &color))
-                VWB_Bar (194 + i, y + j, 1, 1, color.r ? fontcolor : BKGDCOLOR);
+                // The letters are white on the Macintosh and black in the other games
+                VWB_Bar (x + i, y + j, 1, 1, color.r == (MACGAME ? 255 : 0) ? BKGDCOLOR : fontcolor);
 
-    fontnumber = 0;
-    PrintX = 211;
-    PrintY = y + 2;
+    fontnumber = narrow ? 1 : 0;
+    PrintX = x + (narrow ? 19 : 17);
+    PrintY = y + (narrow ? 0 : 2);
     US_Print ("Quick");
     fontnumber = 1;
 }
@@ -2218,7 +2511,7 @@ CP_SaveGame (int quick)
             VW_UpdateScreen ();
 
             if (US_LineInput
-                (LSM_X + LSItems.indent + 2, LSM_Y + which * 13 + 1, input, input, true, 31,
+                (LSM_X + LSItems.indent + 2, LSM_Y + which * 13 + LSM_TEXTY, input, input, true, 31,
                  LSM_W - LSItems.indent - 30))
             {
                 if (!WriteTempSave (input) || !MoveTempSave (which))
@@ -2328,6 +2621,15 @@ CP_Control (int)
                 Cus2Items.curpos = CusItems.curpos = -1;
                 ShootSnd ();
                 break;
+
+            case CTL_MODERN:
+                port_moderncontrols ^= 1;
+                Controls_Swap ();
+                Port_SaveSetting ("moderncontrols", port_moderncontrols);
+                DrawCtlScreen ();
+                Cus2Items.curpos = CusItems.curpos = -1;
+                ShootSnd ();
+                break;
         }
     }
     while (which >= 0);
@@ -2346,6 +2648,20 @@ CP_Control (int)
 // [FG] vertical mouse sensitivity menu offset
 static const int offset = 3 * 13;
 
+static void
+DrawSensitivity (void)
+{
+    for (int i = 0; i < (port_moderncontrols ? 1 : 2); i++)
+    {
+        const int value = i ? mouseadjustment_v : mouseadjustment, y = 97 + i * offset;
+
+        VWB_Bar (60, y, 200, 10, BOXCOLOR);
+        DrawOutline (60, y, 200, 10, 0, HIGHLIGHT);
+        DrawOutline (60 + 20 * value, y, 20, 10, 0, READCOLOR);
+        VWB_Bar (61 + 20 * value, y + 1, 19, 9, READHCOLOR);
+    }
+}
+
 ////////////////////////////////
 //
 // DRAW MOUSE SENSITIVITY SCREEN
@@ -2355,39 +2671,25 @@ DrawMouseSens (void)
 {
     ClearMScreen ();
     VWB_DrawPic (112, 184, C_MOUSELBACKPIC);
-    DrawWindow (10, 80, 300, 30 + offset, BKGDCOLOR);
+    const int lines = port_moderncontrols ? 1 : 2;      // the mouse only turns with the modern controls
 
+    DrawWindow (10, 80, 300, 30 + (lines - 1) * offset, BKGDCOLOR);
     WindowX = 0;
     WindowW = 320;
-    PrintY = 82;
-    SETFONTCOLOR (READCOLOR, BKGDCOLOR);
-    US_CPrint ("Horizontal Sensitivity");
-    PrintY = 82 + offset;
-    SETFONTCOLOR (READCOLOR, BKGDCOLOR);
-    US_CPrint ("Vertical Sensitivity");
+    for (int i = 0; i < lines; i++)
+    {
+        PrintY = 82 + i * offset;
+        SETFONTCOLOR (READCOLOR, BKGDCOLOR);
+        US_CPrint (i ? "Vertical Sensitivity" : lines == 1 ? STR_SENS : "Horizontal Sensitivity");
 
-    SETFONTCOLOR (TEXTCOLOR, BKGDCOLOR);
-    PrintX = 14;
-    PrintY = 95;
-    US_Print (STR_SLOW);
-    PrintX = 269;
-    US_Print (STR_FAST);
-    PrintX = 14;
-    PrintY = 95 + offset;
-    US_Print (STR_SLOW);
-    PrintX = 269;
-    US_Print (STR_FAST);
-
-    VWB_Bar (60, 97, 200, 10, TEXTCOLOR);
-    DrawOutline (60, 97, 200, 10, 0, HIGHLIGHT);
-    DrawOutline (60 + 20 * mouseadjustment, 97, 20, 10, 0, READCOLOR);
-    VWB_Bar (61 + 20 * mouseadjustment, 98, 19, 9, READHCOLOR);
-
-    // [FG] vertical mouse sensitivity
-    VWB_Bar (60, 97 + offset, 200, 10, TEXTCOLOR);
-    DrawOutline (60, 97 + offset, 200, 10, 0, HIGHLIGHT);
-    DrawOutline (60 + 20 * mouseadjustment_v, 97 + offset, 20, 10, 0, READCOLOR);
-    VWB_Bar (61 + 20 * mouseadjustment_v, 98 + offset, 19, 9, READHCOLOR);
+        SETFONTCOLOR (TEXTCOLOR, BKGDCOLOR);
+        PrintX = 14;
+        PrintY = 95 + i * offset;
+        US_Print (STR_SLOW);
+        PrintX = 269;
+        US_Print (STR_FAST);
+    }
+    DrawSensitivity ();
 
     VW_UpdateScreen ();
     MenuFadeIn ();
@@ -2415,7 +2717,8 @@ MouseSensitivity (int)
     do
     {
         // [FG] draw gun background
-        VWB_Bar (30, 81 + (ma == &mouseadjustment ? offset : 0), 25, 16, BKGDCOLOR);
+        if (!port_moderncontrols)
+            VWB_Bar (30, 81 + (ma == &mouseadjustment ? offset : 0), 25, 16, BKGDCOLOR);
         // [FG] animate gun cursor
         if ((int32_t)GetTimeCount() - lastBlinkTime > timer)
         {
@@ -2436,6 +2739,19 @@ MouseSensitivity (int)
 
         VL_Delay(5);
         ReadAnyControl (&ci);
+        if (menutap)
+        {
+            const int line = menutapy >= 80 + offset - 6 && !port_moderncontrols;
+
+            if (menutapx >= 50 && menutapx < 270 && menutapy >= 74)
+            {
+                VWB_Bar (30, 81 + (ma == &mouseadjustment ? 0 : offset), 25, 16, BKGDCOLOR);
+                ma = line ? &mouseadjustment_v : &mouseadjustment;
+                *ma = SDL_clamp ((menutapx - 60) / 20, 0, 9);
+                DrawSensitivity ();
+                SD_PlaySound (MOVEGUN1SND);
+            }
+        }
         switch (ci.dir)
         {
             case dir_North:
@@ -2447,16 +2763,7 @@ MouseSensitivity (int)
                 if (*ma)
                 {
                     *ma -= 1;
-                    VWB_Bar (60, 97, 200, 10, TEXTCOLOR);
-                    DrawOutline (60, 97, 200, 10, 0, HIGHLIGHT);
-                    DrawOutline (60 + 20 * mouseadjustment, 97, 20, 10, 0, READCOLOR);
-                    VWB_Bar (61 + 20 * mouseadjustment, 98, 19, 9, READHCOLOR);
-
-                    // [FG] vertical mouse sensitivity
-                    VWB_Bar (60, 97 + offset, 200, 10, TEXTCOLOR);
-                    DrawOutline (60, 97 + offset, 200, 10, 0, HIGHLIGHT);
-                    DrawOutline (60 + 20 * mouseadjustment_v, 97 + offset, 20, 10, 0, READCOLOR);
-                    VWB_Bar (61 + 20 * mouseadjustment_v, 98 + offset, 19, 9, READHCOLOR);
+                    DrawSensitivity ();
                     VW_UpdateScreen ();
                     SD_PlaySound (MOVEGUN1SND);
                     TicDelay(20);
@@ -2465,6 +2772,8 @@ MouseSensitivity (int)
 
             case dir_South:
                 // [FG] vertical mouse sensitivity
+                if (port_moderncontrols)
+                    break;
                 ma = &mouseadjustment_v;
                 SD_PlaySound (MOVEGUN1SND);
                 break;
@@ -2472,16 +2781,7 @@ MouseSensitivity (int)
                 if (*ma < 9)
                 {
                     *ma += 1;
-                    VWB_Bar (60, 97, 200, 10, TEXTCOLOR);
-                    DrawOutline (60, 97, 200, 10, 0, HIGHLIGHT);
-                    DrawOutline (60 + 20 * mouseadjustment, 97, 20, 10, 0, READCOLOR);
-                    VWB_Bar (61 + 20 * mouseadjustment, 98, 19, 9, READHCOLOR);
-
-                    // [FG] vertical mouse sensitivity
-                    VWB_Bar (60, 97 + offset, 200, 10, TEXTCOLOR);
-                    DrawOutline (60, 97 + offset, 200, 10, 0, HIGHLIGHT);
-                    DrawOutline (60 + 20 * mouseadjustment_v, 97 + offset, 20, 10, 0, READCOLOR);
-                    VWB_Bar (61 + 20 * mouseadjustment_v, 98 + offset, 19, 9, READHCOLOR);
+                    DrawSensitivity ();
                     VW_UpdateScreen ();
                     SD_PlaySound (MOVEGUN1SND);
                     TicDelay(20);
@@ -2529,7 +2829,7 @@ DrawCtlScreen (void)
     DrawStripes (10);
     DrawTitle (80, C_CONTROLPIC, "Control Menu");
     VWB_DrawPic (112, 184, C_MOUSELBACKPIC);
-    DrawWindow (CTL_X - 8, CTL_Y - 5, CTL_W, CTL_H, BKGDCOLOR);
+    DrawWindow (CTL_X - 8, CTLM_Y - 5, CTL_W, CtlItems.amount * 13 + 8, BKGDCOLOR);
     WindowX = 0;
     WindowW = 320;
     SETFONTCOLOR (TEXTCOLOR, BKGDCOLOR);
@@ -2549,31 +2849,33 @@ DrawCtlScreen (void)
 
 
     x = CTL_X + CtlItems.indent - 24;
-    y = CTL_Y + 3;
+    y = CTLM_Y + 3;
     if (mouseenabled)
         VWB_DrawPic (x, y, C_SELECTEDPIC);
     else
         VWB_DrawPic (x, y, C_NOTSELECTEDPIC);
 
-    y = CTL_Y + 29;
+    y = CTLM_Y + 29;
     if (joystickenabled)
         VWB_DrawPic (x, y, C_SELECTEDPIC);
     else
         VWB_DrawPic (x, y, C_NOTSELECTEDPIC);
 
     // [FG] toggle always run
-    y = CTL_Y + 3 + CTL_ALWAYSRUN*13;
+    y = CTLM_Y + 3 + CTL_ALWAYSRUN*13;
     if (always_run)
         VWB_DrawPic (x, y, C_SELECTEDPIC);
     else
         VWB_DrawPic (x, y, C_NOTSELECTEDPIC);
 
     // [FG] toggle crosshair
-    y = CTL_Y + 3 + CTL_CROSSHAIR*13;
+    y = CTLM_Y + 3 + CTL_CROSSHAIR*13;
     if (crosshair)
         VWB_DrawPic (x, y, C_SELECTEDPIC);
     else
         VWB_DrawPic (x, y, C_NOTSELECTEDPIC);
+
+    VWB_DrawPic (x, CTLM_Y + 3 + CTL_MODERN * 13, port_moderncontrols ? C_SELECTEDPIC : C_NOTSELECTEDPIC);
 
     //
     // PICK FIRST AVAILABLE SPOT
@@ -2605,12 +2907,83 @@ enum
 // [FG] support up to 32 joystick buttons
 static const char mbarray[4][4] = { "b0", "b1", "b2", "b3" };
 
-static void PrintPadButton (int button)
+// The lines of the customize screens, with the names of the actions. The spaces tell the directions from the keys
+// with the same names, which are not translated into Japanese.
+enum { ACTIONS_BUTTONS, ACTIONS_MOVE, ACTIONS_WEAPONS, ACTIONS_MORE, ACTIONS_STRAFE };
+static const char *const actionnames[][4] = {
+    { STR_CRUN, STR_COPEN, STR_CFIRE, STR_CSTRAFE }, { STR_LEFT " ", STR_RIGHT " ", STR_FRWD, STR_BKWD },
+    { "Wp1", "Wp2", "Wp3", "Wp4" }, { "Wp+", "Wp-", "Menu", "Pause" }, { "StrLft", "StrRgt", "", "" }
+};
+static int ActionX (int line, int column)
+{
+    return CST_START + CST_SPC * column + (line == ACTIONS_STRAFE ? 8 * column : 0);    // these are wide
+}
+
+// The names of a line and the box below them, PrintY is the first row in the box then.
+static void PrintActions (int line)
+{
+    const int y = PrintY;
+
+    // The letters of these versions go further down. They come after the box, so that it does not cut them off.
+    if (BURGER)
+        PrintY++;
+    DrawWindow (5, y + 12, 310, 13, BKGDCOLOR);
+    SETFONTCOLOR (TEXTCOLOR, BKGDCOLOR);
+    for (int i = 0; i < 4; i++)
+    {
+        PrintX = ActionX (line, i);
+        US_Print (actionnames[line][i]);
+    }
+    PrintY = y + 13;
+}
+
+// Prints a key or button in the middle below the name of its action and in the middle of the line, which has 12 rows.
+static void PrintBelowAction (int line, int column, const char *text)
+{
+    const char *const name = actionnames[line][column];
+    const int left = ActionX (line, column), y = PrintY;
+    word namewidth, width, height;
+
+    VW_MeasurePropString (name, &namewidth, &height);
+    if (!PC98 && name[strlen (name) - 1] == ' ')
+    {
+        VW_MeasurePropString (" ", &width, &height);
+        namewidth -= width;
+    }
+    if (IsPadGlyph (*text))
+    {
+        // The large ones would touch the lines above and below.
+        width = (word) PadGlyphWidth ((byte) *text, false);
+        PadGlyphDraw ((byte) *text, false, left + (namewidth - width + 1) / 2, y + 2);
+        return;
+    }
+
+    // The rows of a capital letter
+    const fontstruct *const font = VW_Font ();
+    const byte *const letter = (const byte *) font + font->location['R'];
+    const int size = font->width['R'];
+    int top = -1, bottom = 0;
+    for (int i = 0; i < font->height * size; i++)
+        if (letter[i])
+        {
+            bottom = i / size;
+            if (top < 0)
+                top = bottom;
+        }
+
+    VW_MeasurePropString (text, &width, &height);
+    PrintX = left + SDL_max ((namewidth - width) / 2, -6);
+    PrintY = y + (12 - (bottom - top + 1)) / 2 - top;
+    US_Print (text);
+    PrintY = y;
+}
+
+static void PrintPadButton (int line, int column, int button)
 {
     const char glyph[2] = { (char) (GLYPH_FIRST + button), 0 };
 
     if (button < JOYBUTTONS)
-        US_Print (glyph);
+        PrintBelowAction (line, column, glyph);
 }
 
 // [FG] support up to 32 joystick buttons
@@ -2804,6 +3177,9 @@ EnterCtrlData (int index, CustomCtrls * cust, void (*DrawRtn) (int), void (*Prin
 {
     int j, exit, tick, redraw, which = 0, x, picked, lastFlashTime;
     ControlInfo ci;
+    const int line = type == KEYBOARDMOVE ? ACTIONS_MOVE : type == KEYBOARD2BTNS ? ACTIONS_WEAPONS
+                     : type == KEYBOARD3BTNS || type == JOYSTICK2 ? ACTIONS_MORE
+                     : type == KEYBOARD4BTNS || type == JOYSTICK3 ? ACTIONS_STRAFE : ACTIONS_BUTTONS;
 
 
     ShootSnd ();
@@ -2825,15 +3201,15 @@ EnterCtrlData (int index, CustomCtrls * cust, void (*DrawRtn) (int), void (*Prin
     {
         if (redraw)
         {
-            x = CST_START + CST_SPC * which;
-            DrawWindow (5, PrintY - 1, 310, 13, BKGDCOLOR);
+            x = ActionX (line, which) - 8;
+            PrintY -= 13;
+            PrintActions (line);
 
             DrawRtn (1);
-            DrawWindow (x - 2, PrintY, CST_SPC, 11, TEXTCOLOR);
-            DrawOutline (x - 2, PrintY, CST_SPC, 11, 0, HIGHLIGHT);
-            SETFONTCOLOR (0, TEXTCOLOR);
+            DrawWindow (x, PrintY, CST_SPC - 2, 11, BOXCOLOR);
+            DrawOutline (x, PrintY, CST_SPC - 2, 11, 0, HIGHLIGHT);
+            SETFONTCOLOR (0, BOXCOLOR);
             PrintRtn (which);
-            PrintX = x;
             SETFONTCOLOR (TEXTCOLOR, BKGDCOLOR);
             VW_UpdateScreen ();
             WaitKeyUp ();
@@ -2863,7 +3239,7 @@ EnterCtrlData (int index, CustomCtrls * cust, void (*DrawRtn) (int), void (*Prin
         {
             lastFlashTime = GetTimeCount();
             tick = picked = 0;
-            SETFONTCOLOR (0, TEXTCOLOR);
+            SETFONTCOLOR (0, BOXCOLOR);
 
             // [FG] extended "Customize" menus
             if (type == KEYBOARD4BTNS || type == KEYBOARD3BTNS || type == KEYBOARD2BTNS ||
@@ -2890,11 +3266,10 @@ EnterCtrlData (int index, CustomCtrls * cust, void (*DrawRtn) (int), void (*Prin
                     switch (tick)
                     {
                         case 0:
-                            VWB_Bar (x, PrintY + 1, CST_SPC - 2, 10, TEXTCOLOR);
+                            VWB_Bar (x + 1, PrintY + 1, CST_SPC - 3, 10, BOXCOLOR);
                             break;
                         case 1:
-                            PrintX = x;
-                            US_Print ("?");
+                            PrintBelowAction (line, which, "?");
                             SD_PlaySound (HITWALLSND);
                     }
                     tick ^= 1;
@@ -3344,7 +3719,7 @@ DrawCustom2Screen (void)
     //
     // MOUSE
     //
-    if (!gamelayout->spear)
+    if (!HASPIC (C_MOUSEPIC))
     {
         SETFONTCOLOR (READCOLOR, BKGDCOLOR);
         US_CPrint ("Mouse\n");
@@ -3355,16 +3730,7 @@ DrawCustom2Screen (void)
         VWB_DrawPic (128, 48, C_MOUSEPIC);
     }
 
-    SETFONTCOLOR (TEXTCOLOR, BKGDCOLOR);
-    PrintX = CST_START;
-    US_Print (STR_CRUN);
-    PrintX = CST_START + CST_SPC * 1;
-    US_Print (STR_COPEN);
-    PrintX = CST_START + CST_SPC * 2;
-    US_Print (STR_CFIRE);
-    PrintX = CST_START + CST_SPC * 3;
-    US_Print (STR_CSTRAFE "\n");
-    DrawWindow (5, PrintY - 1, 310, 13, BKGDCOLOR);
+    PrintActions (ACTIONS_BUTTONS);
     DrawCustMouse (0);
     US_Print ("\n");
 
@@ -3372,7 +3738,7 @@ DrawCustom2Screen (void)
     //
     // JOYSTICK/PAD
     //
-    if (!gamelayout->spear)
+    if (!HASPIC (C_MOUSEPIC))
     {
         SETFONTCOLOR (READCOLOR, BKGDCOLOR);
         US_CPrint ("Controller\n");
@@ -3383,38 +3749,15 @@ DrawCustom2Screen (void)
         VWB_DrawPic (40, 88, C_JOYSTICKPIC);
     }
 
-    SETFONTCOLOR (TEXTCOLOR, BKGDCOLOR);
-    PrintX = CST_START;
-    US_Print (STR_CRUN);
-    PrintX = CST_START + CST_SPC * 1;
-    US_Print (STR_COPEN);
-    PrintX = CST_START + CST_SPC * 2;
-    US_Print (STR_CFIRE);
-    PrintX = CST_START + CST_SPC * 3;
-    US_Print (STR_CSTRAFE "\n");
-    DrawWindow (5, PrintY - 1, 310, 13, BKGDCOLOR);
+    PrintActions (ACTIONS_BUTTONS);
     DrawCustJoy (0);
     US_Print ("\n");
 
-    SETFONTCOLOR (TEXTCOLOR, BKGDCOLOR);
-    PrintX = CST_START;
-    US_Print ("Wp+");
-    PrintX = CST_START + CST_SPC * 1;
-    US_Print ("Wp-");
-    PrintX = CST_START + CST_SPC * 2;
-    US_Print ("Menu");
-    PrintX = CST_START + CST_SPC * 3;
-    US_Print ("Pause" "\n");
-    DrawWindow (5, PrintY - 1, 310, 13, BKGDCOLOR);
+    PrintActions (ACTIONS_MORE);
     DrawCust2Joy (0);
     US_Print ("\n");
 
-    SETFONTCOLOR (TEXTCOLOR, BKGDCOLOR);
-    PrintX = CST_START;
-    US_Print ("StrLft");
-    PrintX = CST_START + CST_SPC * 1;
-    US_Print ("StrRgt" "\n");
-    DrawWindow (5, PrintY - 1, 310, 13, BKGDCOLOR);
+    PrintActions (ACTIONS_STRAFE);
     DrawCust3Joy (0);
     US_Print ("\n");
 
@@ -3451,7 +3794,7 @@ DrawCustomScreen (void)
     //
     // KEYBOARD
     //
-    if (!gamelayout->spear)
+    if (!HASPIC (C_KEYBOARDPIC))
     {
         SETFONTCOLOR (READCOLOR, BKGDCOLOR);
         US_CPrint ("Keyboard\n");
@@ -3462,16 +3805,7 @@ DrawCustomScreen (void)
         VWB_DrawPic (112, 42, C_KEYBOARDPIC);
     }
 
-    SETFONTCOLOR (TEXTCOLOR, BKGDCOLOR);
-    PrintX = CST_START;
-    US_Print (STR_CRUN);
-    PrintX = CST_START + CST_SPC * 1;
-    US_Print (STR_COPEN);
-    PrintX = CST_START + CST_SPC * 2;
-    US_Print (STR_CFIRE);
-    PrintX = CST_START + CST_SPC * 3;
-    US_Print (STR_CSTRAFE "\n");
-    DrawWindow (5, PrintY - 1, 310, 13, BKGDCOLOR);
+    PrintActions (ACTIONS_BUTTONS);
     DrawCustKeybd (0);
     US_Print ("\n");
 
@@ -3479,51 +3813,19 @@ DrawCustomScreen (void)
     //
     // KEYBOARD MOVE KEYS
     //
-    SETFONTCOLOR (TEXTCOLOR, BKGDCOLOR);
-    PrintX = CST_START;
-    US_Print (STR_LEFT);
-    PrintX = CST_START + CST_SPC * 1;
-    US_Print (STR_RIGHT);
-    PrintX = CST_START + CST_SPC * 2;
-    US_Print (STR_FRWD);
-    PrintX = CST_START + CST_SPC * 3;
-    US_Print (STR_BKWD "\n");
-    DrawWindow (5, PrintY - 1, 310, 13, BKGDCOLOR);
+    PrintActions (ACTIONS_MOVE);
     DrawCustKeys (0);
     US_Print ("\n");
 
-    SETFONTCOLOR (TEXTCOLOR, BKGDCOLOR);
-    PrintX = CST_START;
-    US_Print ("Wp1");
-    PrintX = CST_START + CST_SPC * 1;
-    US_Print ("Wp2");
-    PrintX = CST_START + CST_SPC * 2;
-    US_Print ("Wp3");
-    PrintX = CST_START + CST_SPC * 3;
-    US_Print ("Wp4" "\n");
-    DrawWindow (5, PrintY - 1, 310, 13, BKGDCOLOR);
+    PrintActions (ACTIONS_WEAPONS);
     DrawCust2Keybd (0);
     US_Print ("\n");
 
-    SETFONTCOLOR (TEXTCOLOR, BKGDCOLOR);
-    PrintX = CST_START;
-    US_Print ("Wp+");
-    PrintX = CST_START + CST_SPC * 1;
-    US_Print ("Wp-");
-    PrintX = CST_START + CST_SPC * 2;
-    US_Print ("Menu");
-    PrintX = CST_START + CST_SPC * 3;
-    US_Print ("Pause" "\n");
-    DrawWindow (5, PrintY - 1, 310, 13, BKGDCOLOR);
+    PrintActions (ACTIONS_MORE);
     DrawCust3Keybd (0);
     US_Print ("\n");
 
-    SETFONTCOLOR (TEXTCOLOR, BKGDCOLOR);
-    PrintX = CST_START;
-    US_Print ("StrLft");
-    PrintX = CST_START + CST_SPC * 1;
-    US_Print ("StrRgt" "\n");
-    DrawWindow (5, PrintY - 1, 310, 13, BKGDCOLOR);
+    PrintActions (ACTIONS_STRAFE);
     DrawCust4Keybd (0);
     US_Print ("\n");
 
@@ -3552,8 +3854,7 @@ PrintCustMouse (int i)
     for (j = 0; j < 4; j++)
         if (order[i] == buttonmouse[j])
         {
-            PrintX = CST_START + CST_SPC * i;
-            US_Print (mbarray[j]);
+            PrintBelowAction (ACTIONS_BUTTONS, i, mbarray[j]);
             break;
         }
 }
@@ -3590,8 +3891,7 @@ PrintCustJoy (int i)
     {
         if (order[i] == buttonjoy[j])
         {
-            PrintX = CST_START + CST_SPC * i;
-            PrintPadButton (j);
+            PrintPadButton (ACTIONS_BUTTONS, i, j);
             break;
         }
     }
@@ -3606,8 +3906,7 @@ PrintCust2Joy (int i)
     {
         if (i + 8 == buttonjoy[j])
         {
-            PrintX = CST_START + CST_SPC * i;
-            PrintPadButton (j);
+            PrintPadButton (ACTIONS_MORE, i, j);
             break;
         }
     }
@@ -3622,8 +3921,7 @@ PrintCust3Joy (int i)
     {
         if (i + 12 == buttonjoy[j])
         {
-            PrintX = CST_START + CST_SPC * i;
-            PrintPadButton (j);
+            PrintPadButton (ACTIONS_STRAFE, i, j);
             break;
         }
     }
@@ -3655,7 +3953,7 @@ DrawCustJoy (int hilight)
     }
 
     PrintY = CST_Y + 13 * 5;
-    VWB_Bar(CST_START, PrintY - 1, 310 - CST_START + 5, 13, BKGDCOLOR);
+    VWB_Bar(CST_START, PrintY, 310 - CST_START + 5, 12, BKGDCOLOR);
     for (i = 0; i < 4; i++)
         PrintCustJoy (i);
 }
@@ -3687,7 +3985,7 @@ DrawCust2Joy (int hilight)
     }
 
     PrintY = CST_Y + 13 * 7;
-    VWB_Bar(CST_START, PrintY - 1, 310 - CST_START + 5, 13, BKGDCOLOR);
+    VWB_Bar(CST_START, PrintY, 310 - CST_START + 5, 12, BKGDCOLOR);
     for (i = 0; i < 4; i++)
         PrintCust2Joy (i);
 }
@@ -3719,7 +4017,7 @@ DrawCust3Joy (int hilight)
     }
 
     PrintY = CST_Y + 13 * 9;
-    VWB_Bar(CST_START, PrintY - 1, 310 - CST_START + 5, 13, BKGDCOLOR);
+    VWB_Bar(CST_START, PrintY, 310 - CST_START + 5, 12, BKGDCOLOR);
     for (i = 0; i < 4; i++)
         PrintCust3Joy (i);
 }
@@ -3728,32 +4026,28 @@ DrawCust3Joy (int hilight)
 void
 PrintCustKeybd (int i)
 {
-    PrintX = CST_START + CST_SPC * i;
-    US_Print ((const char *) IN_GetScanName (buttonscan[order[i]]));
+    PrintBelowAction (ACTIONS_BUTTONS, i, (const char *) IN_GetScanName (buttonscan[order[i]]));
 }
 
 // [FG] keyboard buttons 2 (Wp1, Wp2, Wp3, Wp4)
 void
 PrintCust2Keybd (int i)
 {
-    PrintX = CST_START + CST_SPC * i;
-    US_Print ((const char *) IN_GetScanName (buttonscan[i+4]));
+    PrintBelowAction (ACTIONS_WEAPONS, i, (const char *) IN_GetScanName (buttonscan[i+4]));
 }
 
 // [FG] keyboard buttons 3 (Wp+, Wp-, Menu, Pause)
 void
 PrintCust3Keybd (int i)
 {
-    PrintX = CST_START + CST_SPC * i;
-    US_Print ((const char *) IN_GetScanName (buttonscan[i+8]));
+    PrintBelowAction (ACTIONS_MORE, i, (const char *) IN_GetScanName (buttonscan[i+8]));
 }
 
 // [FG] keyboard buttons 4 (StrLft, StrRgt)
 void
 PrintCust4Keybd (int i)
 {
-    PrintX = CST_START + CST_SPC * i;
-    US_Print ((const char *) IN_GetScanName (buttonscan[i+12]));
+    PrintBelowAction (ACTIONS_STRAFE, i, (const char *) IN_GetScanName (buttonscan[i+12]));
 }
 
 void
@@ -3826,8 +4120,7 @@ DrawCust4Keybd (int hilight)
 void
 PrintCustKeys (int i)
 {
-    PrintX = CST_START + CST_SPC * i;
-    US_Print ((const char *) IN_GetScanName (dirscan[moveorder[i]]));
+    PrintBelowAction (ACTIONS_MOVE, i, (const char *) IN_GetScanName (dirscan[moveorder[i]]));
 }
 
 void
@@ -3870,6 +4163,13 @@ CP_ChangeView (int)
         CheckPause ();
         VL_Delay(5);
         ReadAnyControl (&ci);
+
+        // A tap on the left makes it smaller, one on the right larger, the middle is right.
+        if (menutap)
+        {
+            ci.dir = menutapx < 107 ? dir_West : menutapx > 213 ? dir_East : dir_None;
+            ci.button0 = ci.dir == dir_None;
+        }
         switch (ci.dir)
         {
             case dir_South:
@@ -3938,17 +4238,17 @@ CP_ChangeView (int)
 void
 DrawChangeView (int view)
 {
-    int rescaledHeight = screenHeight / scaleFactor;
+    const int rescaledHeight = (screenHeight - screenYofs) / scaleFactor;
     if(view != 21) VWB_Bar (0, rescaledHeight - 40, 320, 40, bordercol);
 
     ShowViewSize (view);
 
-    PrintY = (screenHeight / scaleFactor) - 39;
+    PrintY = rescaledHeight - 39;
     WindowX = 0;
     WindowY = 320;                                  // TODO: Check this!
     SETFONTCOLOR (HIGHLIGHT, BKGDCOLOR);
 
-    US_CPrint (IN_PadActive() ? "Use " PAD_DPAD " to size\n" : STR_SIZE1 "\n");
+    US_CPrint (IN_PadActive() ? "Use " PAD_DPAD " to change the size\n" : STR_SIZE1 "\n");
     US_CPrint (IN_PadActive() ? PAD_A " to accept\n" : STR_SIZE2 "\n");
     US_CPrint (IN_PadActive() ? PAD_B " to cancel" : STR_SIZE3);
     VW_UpdateScreen ();
@@ -3964,7 +4264,7 @@ DrawChangeView (int view)
 //
 ////////////////////////////////////////////////////////////////////
 #define SET_TITLEY  55
-#define SET_HELPY   141
+#define SET_HELPY   148
 #define SET_HELPH   29
 #define SET_BARX    180
 #define SET_LAMP    32
@@ -3998,7 +4298,7 @@ DrawHelpLine (int line, const char *text, boolean lit)
     word w, h;
 
     snprintf (buffer, sizeof(buffer), "%s", text);
-    fontnumber = 0;
+    fontnumber = SMALLFONT;
     for (USL_MeasureString (buffer, &w, &h); w > CTL_W - 12 && buffer[0]; USL_MeasureString (buffer, &w, &h))
         buffer[strlen (buffer) - 1] = '\0';
 
@@ -4039,49 +4339,75 @@ struct settingscreen_t
 
 // The picture is drawn with so many times the detail of the original 320x200.
 static const struct { unsigned scale; const char *name, *help; } details[] = {
-    {1, "Original", "Original: big pixels, exactly like in 1992."},
+    {1, "Original", "Original: big pixels, just like in 1992."},
     {2, "Medium", "Medium: smaller pixels than in 1992."},
     {4, "High", "High: sharp walls and distant enemies."},
     {6, "Maximum", "Maximum: the sharpest picture."}
 };
 
+static const char *const burgerdetails[] = {"Original: big pixels.", "Medium: more detailed graphics."};
+
 static const setting_t displaysettings[] = {
     {"Detail", "scale", SET_DETAIL, "", ""},
     {"Fullscreen", "fullscreen", SET_SWITCH, "The game fills the whole screen.", "The game runs in a window."},
     {"Widescreen", "widescreen", SET_SWITCH, "You see more on the left and right.", "Original shape, with empty sides."},
-    {"Smooth Motion", "smooth", SET_SWITCH, "Movement is as smooth as possible.", "Movement is less smooth, like in 1992."}
+    {"Smooth Motion", "smooth", SET_SWITCH, "Movement is as smooth as possible.", "Movement is less smooth, like in 1992."},
+    {"Controller Always On", "backgroundpad", SET_SWITCH, "Also while you use another app.", "Only while the game is in front."}
 };
 
 static const setting_t volumesettings[] = {
     {"Effects", "soundvolume", SET_SLIDER, "How loud shots, voices and doors are.", ""},
     {"Music", "musicvolume", SET_SLIDER, "How loud the music is.", ""},
     {"One Sound at a Time", "onesound", SET_SWITCH, "A new sound stops the last one.",
-     "You hear shots and voices together."}
+     "You hear shots and voices together."},
+    {"3DO Music", "cdmusic", SET_SWITCH, "Music from the 3DO disc.", "Music from the Macintosh version."},
+    {"Music While Paused", "pausemusic", SET_SWITCH, "Quiet music plays during a pause.", "A pause stops the music, like in 1992."}
 };
 
 static const setting_t gameplaysettings[] = {
     {"Map", "map", SET_SWITCH, "", "There is no map, like in 1992."},
     {"Counter", "counter", SET_SWITCH, "Kills, secrets and treasure on screen.", "They appear only after a floor."},
     {"Easier Pickups", "easypickups", SET_SWITCH, "You take an item when you touch it.", "You must also look at it, like in 1992."},
-    {"Wall Bump Sound", "bumpsound", SET_SWITCH, "You hear it when you walk into a wall.", "Walking into a wall is silent."}
+    {"Screen Flashes", "macflashes", SET_SWITCH, "Red for a hit, yellow for an item.", "Nothing flashes, like in 1994."},
+    {"Wall Bump Sound", "bumpsound", SET_SWITCH, "You hear it when you walk into a wall.", "Walking into a wall is silent."},
+    {"Autosave", "autosave", SET_SWITCH, "Every floor starts with a saved game.", "You save the game yourself, like in 1992."}
 };
 
 static CP_itemtype DisplayMenu[lengthof(displaysettings)], VolumeMenu[lengthof(volumesettings)],
     GameplayMenu[lengthof(gameplaysettings)];
 
 static settingscreen_t settingscreens[] = {
-    {"Display", displaysettings, DisplayMenu, { 64, CTL_Y, lengthof(displaysettings), 0, SET_INDENT }},
+    {"Display", displaysettings, DisplayMenu, { 48, CTL_Y, lengthof(displaysettings), 0, SET_INDENT }},
     {"Volume", volumesettings, VolumeMenu, { 48, CTL_Y, lengthof(volumesettings), 0, SET_INDENT }},
     {"Gameplay", gameplaysettings, GameplayMenu, { 64, CTL_Y, lengthof(gameplaysettings), 0, SET_INDENT }}
 };
 static settingscreen_t *settingscreen;          // the one that is open
+static setting_t shownsettings[8];              // its settings without the ones that do nothing in this game
+
+static bool
+SettingHere (const setting_t &setting)
+{
+    // On the Macintosh and the Super Nintendo no wall made a sound and items were taken by touching them.
+    // Only the Macintosh has a second music and a screen that never flashes.
+    if (!strcmp (setting.key, "cdmusic"))
+        return MACGAME;
+    if (!strcmp (setting.key, "macflashes"))
+        return MACGAME;
+    if (!strcmp (setting.key, "backgroundpad"))
+        return !IN_SteamDeck ();                // one program at a time
+    if (!strcmp (setting.key, "easypickups") || !strcmp (setting.key, "bumpsound") || !strcmp (setting.key, "onesound"))
+        return !BURGER;
+    return true;
+}
 
 static int *
 SettingValue (const setting_t &setting)
 {
     static const struct { const char *key; int *value; } values[] = {
-        {"widescreen", &port_widescreen}, {"smooth", &port_smooth}, {"soundvolume", &port_soundvolume},
-        {"musicvolume", &port_musicvolume}, {"onesound", &port_onesound}, {"map", &port_map},
+        {"widescreen", &port_widescreen}, {"smooth", &port_smooth}, {"backgroundpad", &port_padbackground},
+        {"soundvolume", &port_soundvolume},
+        {"musicvolume", &port_musicvolume}, {"onesound", &port_onesound}, {"map", &port_map}, {"macflashes", &port_macflashes},
+        {"pausemusic", &port_pausemusic}, {"cdmusic", &port_cdmusic}, {"autosave", &port_autosave},
         {"counter", &port_counter}, {"easypickups", &port_easypickups}, {"bumpsound", &port_bumpsound}
     };
 
@@ -4113,13 +4439,13 @@ CurrentDetail (void)
 static void
 DrawSettingHelp (int which)
 {
-    const setting_t &setting = settingscreen->settings[which];
+    const setting_t &setting = shownsettings[which];
     const boolean pad = IN_PadActive ();
     char on[80], off[80];
 
     if (setting.kind == SET_DETAIL)
     {
-        DrawHelp (details[CurrentDetail ()].help, pad ? "Press " PAD_A " for the next one." : "Press Enter for the next one.", true, false);
+        DrawHelp (BURGER && CurrentDetail () < 2 ? burgerdetails[CurrentDetail ()] : details[CurrentDetail ()].help, pad ? "Press " PAD_A " for the next option." : "Press Enter for the next option.", true, false);
         return;
     }
     if (setting.kind == SET_SLIDER)
@@ -4130,16 +4456,19 @@ DrawSettingHelp (int which)
 
     const char *text = setting.on;
     if (!strcmp (setting.key, "map"))
-        text = pad ? "Press \xec to see a map." : "Press Tab to see a map.";
+        text = pad ? "Press \xec to see a map." : Map_Key () == sc_M ? "Press M to see a map." : "Press Tab to see a map.";
     snprintf (on, sizeof(on), "On: %s", text);
-    snprintf (off, sizeof(off), "Off: %s", setting.off);
+    snprintf (off, sizeof(off), "Off: %s", BURGER && !strcmp (setting.key, "map") ? "There is no map." : setting.off);
+    if (BURGER)
+        if (char *const year = strstr (off, "1992"))
+            year[3] = '4';                      // these versions are younger
     DrawHelp (on, off, true, false);
 }
 
 static void
 DrawSettingValue (int which)
 {
-    const setting_t &setting = settingscreen->settings[which];
+    const setting_t &setting = shownsettings[which];
     const int y = CTL_Y + which * 13;
 
     if (setting.kind == SET_SWITCH)
@@ -4149,7 +4478,7 @@ DrawSettingValue (int which)
         // Like the one for the mouse
         const int left = SET_BARX + *SettingValue (setting) * (SET_BARW - 12) / 100;
 
-        VWB_Bar (SET_BARX, y + 2, SET_BARW, 9, TEXTCOLOR);
+        VWB_Bar (SET_BARX, y + 2, SET_BARW, 9, BOXCOLOR);
         DrawOutline (SET_BARX, y + 2, SET_BARW, 9, 0, HIGHLIGHT);
         DrawOutline (left, y + 2, 12, 9, 0, READCOLOR);
         VWB_Bar (left + 1, y + 3, 11, 8, READHCOLOR);
@@ -4166,7 +4495,7 @@ SettingsItems (const CP_iteminfo *items)
 static void
 MoveSlider (int which, int direction)
 {
-    const setting_t &setting = settingscreen->settings[which];
+    const setting_t &setting = shownsettings[which];
     int *const value = SettingValue (setting);
 
     if (setting.kind != SET_SLIDER || *value + direction * 10 < 0 || *value + direction * 10 > 100)
@@ -4180,6 +4509,23 @@ MoveSlider (int which, int direction)
     TicDelay (12);
 }
 
+static boolean
+TapSlider (int which, int x)
+{
+    const setting_t &setting = shownsettings[which];
+
+    if (setting.kind != SET_SLIDER)
+        return false;
+    if (x < SET_BARX - 4)
+        return true;
+    *SettingValue (setting) = SDL_clamp ((x - SET_BARX) * 10 / (SET_BARW - 12), 0, 10) * 10;
+    Port_SaveSetting (setting.key, *SettingValue (setting));
+    DrawSettingValue (which);
+    SD_PlaySound (MOVEGUN1SND);
+    VW_UpdateScreen ();
+    return true;
+}
+
 static void
 DrawSettingScreen (void)
 {
@@ -4190,7 +4536,7 @@ DrawSettingScreen (void)
 
     for (int i = 0; i < items.amount; i++)
     {
-        const setting_t &setting = settingscreen->settings[i];
+        const setting_t &setting = shownsettings[i];
 
         settingscreen->menu[i].active = 1;
         if (setting.kind == SET_DETAIL)
@@ -4209,11 +4555,23 @@ DrawSettingScreen (void)
 }
 
 static void
+OpenSettings (int screen)
+{
+    static const int counts[] = { lengthof(displaysettings), lengthof(volumesettings), lengthof(gameplaysettings) };
+
+    settingscreen = &settingscreens[screen];
+    settingscreen->items.amount = 0;
+    for (int i = 0; i < counts[screen]; i++)
+        if (SettingHere (settingscreen->settings[i]))
+            shownsettings[settingscreen->items.amount++] = settingscreen->settings[i];
+}
+
+static void
 RunSettingScreen (int screen)
 {
     int which;
 
-    settingscreen = &settingscreens[screen];
+    OpenSettings (screen);
     CA_CacheGrChunk (STARTFONT);
     DrawSettingScreen ();
     MenuFadeIn ();
@@ -4221,7 +4579,7 @@ RunSettingScreen (int screen)
 
     while ((which = HandleMenu (&settingscreen->items, settingscreen->menu, DrawSettingHelp)) >= 0)
     {
-        const setting_t &setting = settingscreen->settings[which];
+        const setting_t &setting = shownsettings[which];
 
         if (setting.kind == SET_SLIDER)
             continue;
@@ -4240,8 +4598,24 @@ RunSettingScreen (int screen)
         {
             int *const value = SettingValue (setting);
 
+            if (value == &port_cdmusic && !*value && !MacMusic_HaveCD ())
+            {
+                Message ("Put the 3DO disc image\nin this game's folder first.");
+                IN_ClearKeysDown ();
+                IN_Ack ();
+                DrawSettingScreen ();
+                WaitKeyUp ();
+                continue;
+            }
             *value = !*value;
             Port_SaveSetting (setting.key, *value);
+            if (value == &port_cdmusic)
+            {
+                SD_MusicOff ();                 // the same song, but the other recording
+                StartCPMusic (MENUSONG);
+            }
+            if (value == &port_padbackground)
+                IN_ApplyPadBackground ();
             if (value == &port_counter)
                 counterhidden = false;
             if (value == &port_widescreen)
@@ -4292,11 +4666,13 @@ DrawSettingsHelp (int which)
 {
     static const char *const help[][2] = {
         {"The size of the picture on the screen.", ""},
-        {"Detail, fullscreen, widescreen and", "smooth motion."},
-        {"How loud the effects and the music are.", ""},
-        {"Map, counter, easier pickups and", "the sound of walls."}
+        {"Detail, fullscreen, widescreen, smooth", "motion and controller options."},
+        {"How loud the effects and music are.", ""},
+        {"Map, counter, easier pickups and", "the sound of walls."},
+        {"Map, counter and autosave.", ""}
     };
-    const char *const *const lines = help[which + (HaveHelpText () ? 0 : 1)];
+    const int number = which + (HaveHelpText () ? 0 : 1);
+    const char *const *const lines = help[number == 3 && BURGER ? 4 : number];
 
     DrawHelp (lines[0], lines[1], true, true);
 }
@@ -4314,7 +4690,9 @@ DrawSettingsMenu (void)
 int
 CP_Settings (int)
 {
-    // Spear of Destiny keeps these with the graphics of other menus.
+    // Spear of Destiny has these only while its menus are open. Then they must stay for the other menus.
+    const boolean loaded = grsegs[C_SELECTEDPIC] != NULL;
+
     CA_CacheGrChunk (C_SELECTEDPIC);
     CA_CacheGrChunk (C_NOTSELECTEDPIC);
     CA_CacheGrChunk (STARTFONT);
@@ -4329,7 +4707,7 @@ CP_Settings (int)
     while (HandleMenu (&SetItems, &SetMenu[HaveHelpText () ? 0 : 1], DrawSettingsHelp) >= 0);
     MenuFadeOut ();
 
-    if (gamelayout->spear)
+    if (gamelayout->spear && !loaded)
     {
         UNCACHEGRCHUNK (C_SELECTEDPIC);
         UNCACHEGRCHUNK (C_NOTSELECTEDPIC);
@@ -4344,12 +4722,12 @@ CP_Settings (int)
 //
 ////////////////////////////////////////////////////////////////////
 #define PAD_Y       66
-#define PAD_ROW     13
+#define PAD_ROW     12
 #define PAD_BARX    148
 #define PAD_BARW    146
-#define PAD_TESTY   152
+#define PAD_TESTY   158
 
-enum { PAD_TURN, PAD_DEADZONE, PAD_RUMBLE, PAD_STICKS, PAD_ICONS, NUMPADOPTIONS };
+enum { PAD_TURN, PAD_TOUCH, PAD_DEADZONE, PAD_RUMBLE, PAD_STICKS, PAD_ICONS, NUMPADOPTIONS };
 
 static const struct
 {
@@ -4357,6 +4735,7 @@ static const struct
     int *value, low, high, step;
 } padoptions[NUMPADOPTIONS] = {
     {"Turn Speed", "turnspeed", &port_turnspeed, 1, 10, 1},
+    {"Touchpad", "touchpad", &port_touchpad, 0, 10, 1},
     {"Dead Zone", "deadzone", &port_deadzone, 6, 60, 6},
     {"Vibration", "rumble", &port_rumble, 0, 100, 10},
     {"Sticks", "sticks", &port_sticks, STICKS_MODERN, STICKS_CLASSIC, 1},
@@ -4384,7 +4763,25 @@ DrawStickTest (int right, int x)
     if (length > 1)
         sx /= length, sy /= length;
     VWB_Bar (x - 1 + (int) lroundf (sx * radius), PAD_TESTY - 1 + (int) lroundf (sy * radius / 1.2f), 3, 3,
-             length * 100 > port_deadzone ? READHCOLOR : TEXTCOLOR);
+             length * 100 > port_deadzone ? READHCOLOR : BOXCOLOR);
+}
+
+// Is there a touchpad?
+static boolean
+PadOptionHere (int i)
+{
+    return i != PAD_TOUCH || IN_SteamDeck () || IN_Touchpads () > 0;
+}
+
+static int
+PadOptionY (int option)
+{
+    int y = PAD_Y;
+
+    for (int i = 0; i < option; i++)
+        if (PadOptionHere (i))
+            y += PAD_ROW;
+    return y;
 }
 
 static void
@@ -4395,8 +4792,10 @@ DrawPadOptions (int selected)
 
     for (int i = 0; i < NUMPADOPTIONS; i++)
     {
-        const int y = PAD_Y + i * PAD_ROW;
+        const int y = PadOptionY (i);
 
+        if (!PadOptionHere (i))
+            continue;
         VWB_Bar (12, y, 296, PAD_ROW, BKGDCOLOR);
         SETFONTCOLOR (i == selected ? HIGHLIGHT : TEXTCOLOR, BKGDCOLOR);
         PrintX = 44;
@@ -4412,12 +4811,12 @@ DrawPadOptions (int selected)
         }
         const int fill = (*padoptions[i].value - padoptions[i].low) * (PAD_BARW - 12)
                          / (padoptions[i].high - padoptions[i].low);
-        VWB_Bar (PAD_BARX, y + 2, PAD_BARW, 9, TEXTCOLOR);
+        VWB_Bar (PAD_BARX, y + 2, PAD_BARW, 9, BOXCOLOR);
         DrawOutline (PAD_BARX, y + 2, PAD_BARW, 9, 0, HIGHLIGHT);
         DrawOutline (PAD_BARX + fill, y + 2, 12, 9, 0, READCOLOR);
         VWB_Bar (PAD_BARX + fill + 1, y + 3, 11, 8, READHCOLOR);
     }
-    VWB_DrawPic (16, PAD_Y + selected * PAD_ROW - 1, C_CURSOR1PIC);
+    VWB_DrawPic (16, PadOptionY (selected) - 1, C_CURSOR1PIC);
 }
 
 int
@@ -4427,8 +4826,11 @@ CP_PadOptions (int)
     ControlInfo ci;
 
     // Spear of Destiny has the title in another group of graphics.
+    const boolean loaded = grsegs[C_OPTIONSPIC] != NULL;
     CA_CacheGrChunk (C_OPTIONSPIC);
     DrawExtraScreen ("Controller", PAD_Y - 20, 8, PAD_Y - 5, 304, 184 - PAD_Y);
+    if (!PadOptionHere (selected))
+        selected = 0;
     DrawPadOptions (selected);
     PrintY = PAD_TESTY - 6;
     SETFONTCOLOR (TEXTCOLOR, BKGDCOLOR);
@@ -4457,11 +4859,35 @@ CP_PadOptions (int)
             break;
 
         int change = ci.dir == dir_East ? 1 : ci.dir == dir_West ? -1 : 0;
-        const boolean confirm = ci.button0 || Keyboard[sc_Enter];
+        boolean confirm = ci.button0 || Keyboard[sc_Enter];
+        int tapped = -1;
+
+        for (int i = 0; menutap && i < NUMPADOPTIONS; i++)
+            if (PadOptionHere (i) && menutapy >= PadOptionY (i) && menutapy < PadOptionY (i) + PAD_ROW)
+                tapped = i;
+        if (tapped >= 0)
+        {
+            selected = tapped;
+            DrawPadOptions (selected);
+            if (selected >= PAD_STICKS)
+                confirm = true;
+            else if (menutapx >= PAD_BARX - 4)
+            {
+                const int steps = (padoptions[selected].high - padoptions[selected].low) / padoptions[selected].step;
+                const int place = SDL_clamp ((menutapx - PAD_BARX) * steps / (PAD_BARW - 12), 0, steps);
+
+                *padoptions[selected].value = padoptions[selected].low + place * padoptions[selected].step;
+                Port_SaveSetting (padoptions[selected].key, *padoptions[selected].value);
+                DrawPadOptions (selected);
+                SD_PlaySound (MOVEGUN1SND);
+            }
+        }
 
         if (ci.dir == dir_North || ci.dir == dir_South)
         {
-            selected = (selected + (ci.dir == dir_South ? 1 : NUMPADOPTIONS - 1)) % NUMPADOPTIONS;
+            do
+                selected = (selected + (ci.dir == dir_South ? 1 : NUMPADOPTIONS - 1)) % NUMPADOPTIONS;
+            while (!PadOptionHere (selected));
             DrawPadOptions (selected);
             SD_PlaySound (MOVEGUN1SND);
             TicDelay (20);
@@ -4496,7 +4922,7 @@ CP_PadOptions (int)
     SD_PlaySound (ESCPRESSEDSND);
     WaitKeyUp ();
     MenuFadeOut ();
-    if (gamelayout->spear)
+    if (gamelayout->spear && !loaded)
         UNCACHEGRCHUNK (C_OPTIONSPIC);
     return 0;
 }
@@ -4585,7 +5011,7 @@ ClearMScreen (void)
 {
     footerstate = -1;
     footeractions = 0;
-    if (!gamelayout->spear)
+    if (OLDMENUS)
     {
         VWB_Bar (0, 0, 320, 200, BORDCOLOR);
     }
@@ -4632,6 +5058,13 @@ UnCacheLump (int lump)
 void
 DrawWindow (int x, int y, int w, int h, int wcolor)
 {
+    // Most windows of the original are a bit to the left. The menus that are not from the original have them in the middle.
+    const int left = SDL_min (x, 319 - x - w), right = SDL_max (x, 319 - x - w);
+    if (BURGER && right - left <= 14 && wcolor != BOXCOLOR)
+    {
+        x = left;
+        w = 319 - 2 * left;
+    }
     VWB_Bar (x, y, w, h, wcolor);
     DrawOutline (x, y, w, h, BORD2COLOR, DEACTIVE);
 }
@@ -4683,7 +5116,7 @@ SetupControlPanel (void)
 ////////////////////////////////////////////////////////////////////
 void SetupSaveGames()
 {
-    char name[13];
+    char name[sizeof(SaveName)];
     char savepath[300];
 
     strcpy(name, SaveName);
@@ -4737,6 +5170,16 @@ static int PadHints (void)
 }
 
 
+// Keyboard[] is cleared now and then, this is the key itself
+static boolean
+SelectKeyDown (void)
+{
+    const bool *const keys = SDL_GetKeyboardState (NULL);
+
+    return keys[SDL_SCANCODE_RETURN] || keys[SDL_SCANCODE_KP_ENTER] || keys[SDL_SCANCODE_SPACE] || keys[SDL_SCANCODE_ESCAPE];
+}
+
+
 ////////////////////////////////////////////////////////////////////
 //
 // Handle moving gun around a menu
@@ -4752,7 +5195,10 @@ HandleMenu (CP_iteminfo * item_i, CP_itemtype * items, void (*routine) (int w))
     ControlInfo ci;
     // A button that is still held does not count.
     int held = IN_JoyButtons ();
+    boolean released = false;
     int padhints = PadHints ();
+
+    menutap = false;
 
 
     which = item_i->curpos;
@@ -4837,11 +5283,43 @@ HandleMenu (CP_iteminfo * item_i, CP_itemtype * items, void (*routine) (int w))
                 VW_UpdateScreen ();
             }
 
+            // The secret picture of Spear. In the original it came only when the keys were held while the player
+            // was coming back from another menu.
+            if (gamelayout->spear && HASPIC (IDGUYS1PIC) && Keyboard[sc_I] && Keyboard[sc_D])
+            {
+                item_i->curpos = which;
+                return MENU_IDGUYS;
+            }
+
             // Left loads and right saves, like in Doom + Doom II
             if ((pressed & (1 << 4)) && QuickSaveExists ())
                 return MENU_QUICKLOAD;
             if ((pressed & (1 << 5)) && MainMenu[savegame].active)
                 return MENU_QUICKSAVE;
+        }
+
+        // A tap on the touchscreen chooses a line. ReadAnyControl goes back if it is at the bottom of the screen.
+        if (menutap)
+        {
+            menutap = false;
+            i = menutapy >= basey ? (menutapy - basey) / 13 : -1;
+            if (i > 0 && i <= item_i->amount && (i == item_i->amount || !(items + i)->active) && (items + i - 1)->active
+                && !(i < item_i->amount && (items + i)->string[0]))
+                i--;                    // an episode has two lines
+            if (i >= 0 && i < item_i->amount && (items + i)->active)
+            {
+                if (i != which)
+                {
+                    EraseGun (item_i, items, x, y, which);
+                    which = i;
+                    DrawGun (item_i, items, x, &y, which, basey, routine);
+                }
+                if (!SettingsItems (item_i) || !TapSlider (which, menutapx))
+                {
+                    exit = 1;
+                    break;
+                }
+            }
         }
 
         //
@@ -4964,10 +5442,13 @@ HandleMenu (CP_iteminfo * item_i, CP_itemtype * items, void (*routine) (int w))
                 break;
         }
 
-        if (ci.button0 || Keyboard[sc_Space] || Keyboard[sc_Enter])
+        // The one that made the last choice has to be let go first, or a switch goes on and off all the time
+        if (!released)
+            released = !ci.button0 && (!ci.button1 || Keyboard[sc_Alt]) && !SelectKeyDown ();
+        else if (ci.button0 || Keyboard[sc_Space] || Keyboard[sc_Enter])
             exit = 1;
 
-        if ((ci.button1 && !Keyboard[sc_Alt]) || Keyboard[sc_Escape])
+        if (released && ((ci.button1 && !Keyboard[sc_Alt]) || Keyboard[sc_Escape]))
         {
             exit = 2;
             menupadcancel = padcancel && !Keyboard[sc_Escape];
@@ -5044,9 +5525,12 @@ EraseGun (CP_iteminfo * item_i, CP_itemtype * items, int x, int y, int which)
 //
 // DRAW HALF STEP OF GUN TO NEXT POSITION
 //
+static bool halfstep;
+
 void
 DrawHalfStep (int x, int y)
 {
+    halfstep = true;
     VWB_DrawPic (x, y, C_CURSOR1PIC);
     VW_UpdateScreen ();
     SD_PlaySound (MOVEGUN1SND);
@@ -5076,7 +5560,10 @@ DrawGun (CP_iteminfo * item_i, CP_itemtype * items, int x, int *y, int which, in
     if (routine)
         routine (which);
     VW_UpdateScreen ();
-    SD_PlaySound (MOVEGUN2SND);
+    // The Macintosh and the Super Nintendo have one sound for the whole step
+    if (!BURGER || !halfstep)
+        SD_PlaySound (MOVEGUN2SND);
+    halfstep = false;
 }
 
 ////////////////////////////////////////////////////////////////////
@@ -5142,14 +5629,7 @@ DrawMenu (CP_iteminfo * item_i, CP_itemtype * items)
 void
 SetTextColor (CP_itemtype * items, int hlight)
 {
-    if (hlight)
-    {
-        SETFONTCOLOR (color_hlite[items->active], BKGDCOLOR);
-    }
-    else
-    {
-        SETFONTCOLOR (color_norml[items->active], BKGDCOLOR);
-    }
+    SETFONTCOLOR (entrycolor (items->active, hlight), BKGDCOLOR);
 }
 
 
@@ -5184,6 +5664,13 @@ ReadAnyControl (ControlInfo * ci)
     IN_ReadControl (0, ci);
 
     padcancel = false;
+    menutap = IN_GetTap (&menutapx, &menutapy);
+    if (menutap && menutapy >= FOOTERY)
+    {
+        menutap = false;
+        ci->button1 = padcancel = true;
+        return;
+    }
 
     if (mouseenabled)
     {
@@ -5261,6 +5748,7 @@ ReadAnyControl (ControlInfo * ci)
 //
 ////////////////////////////////////////////////////////////////////
 static void DrawMessage (const char *string, boolean question);
+static int messagex, messagey, messageh;        // where the last one is
 
 int
 Confirm (const char *string)
@@ -5271,7 +5759,12 @@ Confirm (const char *string)
 
     char prompt[160];
 
-    PadPrompt (string, prompt, sizeof(prompt), IN_PadActive());
+    const char *const japanese = PC98 ? Pc98_Translate (string) : string;
+
+    if (japanese != string)
+        snprintf (prompt, sizeof(prompt), "%s%s", japanese, PadAnswers (IN_PadActive ()));
+    else
+        PadPrompt (string, prompt, sizeof(prompt), IN_PadActive());
     DrawMessage (prompt, true);
     IN_ClearKeysDown ();
     WaitKeyUp ();
@@ -5280,6 +5773,14 @@ Confirm (const char *string)
     {
         ReadAnyControl(&ci);
         VL_Delay(5);
+
+        // Yes is on the left of the last line and no is on the right, everything else is a no too.
+        if (menutap)
+        {
+            ci.button0 = menutapx >= messagex && menutapx < 160 && menutapy >= messagey + messageh - 22
+                         && menutapy < messagey + messageh + 4;
+            ci.button1 = !ci.button0;
+        }
     }
     while (!Keyboard[sc_Y] && !Keyboard[sc_N] && !Keyboard[sc_Escape] && !ci.button0 && !ci.button1);
 
@@ -5307,43 +5808,30 @@ Confirm (const char *string)
 static void
 DrawMessage (const char *string, boolean question)
 {
-    int h = 0, w = 0, mw = 0, i, len = (int) strlen(string);
-    fontstruct *font;
-
+    const std::string message (PC98 ? Pc98_Translate (string) : string);
+    int h = 0, mw = 0;
+    word lastw = 0, height = 0;
 
     CA_CacheGrChunk (STARTFONT + 1);
     fontnumber = 1;
-    void *p = grsegs[STARTFONT + fontnumber];
-    font = (fontstruct *) p;
-    h = font->height;
-    for (i = 0; i < len; i++)
+    for (size_t start = 0, end; start <= message.size (); start = end + 1)
     {
-        if (string[i] == '\n')
-        {
-            if (w > mw)
-                mw = w;
-            w = 0;
-            h += font->height;
-        }
-        else
-        {
-            word cw, ch;
-            const char single[2] = { string[i], 0 };
-            VW_MeasurePropString (single, &cw, &ch);
-            w += cw;
-        }
+        end = SDL_min (message.find ('\n', start), message.size ());
+        VW_MeasurePropString (message.substr (start, end - start).c_str (), &lastw, &height);
+        mw = SDL_max (mw, (int) lastw);
+        h += height;
     }
-
-    const int lastw = w;
-    if (w > mw)
-        mw = w;
+    string = message.c_str ();
 
     PrintY = (WindowH / 2) - h / 2;
     PrintX = WindowX = 160 - mw / 2;
 
-    DrawWindow (WindowX - 5, PrintY - 5, mw + 10, h + 10, TEXTCOLOR);
+    messagex = WindowX - 5;
+    messagey = PrintY - 5;
+    messageh = h + 10;
+    DrawWindow (WindowX - 5, PrintY - 5, mw + 10, h + 10, BOXCOLOR);
     DrawOutline (WindowX - 5, PrintY - 5, mw + 10, h + 10, 0, HIGHLIGHT);
-    SETFONTCOLOR (0, TEXTCOLOR);
+    SETFONTCOLOR (0, BOXCOLOR);
 
     const char *const last = strrchr (string, '\n');
     if (question && last != NULL && (IsPadGlyph (last[1]) || last[1] == '['))
@@ -5378,6 +5866,9 @@ StartCPMusic (int song)
     int lastoffs;
 
     lastmusic = song;
+    // On the Macintosh and the Super Nintendo a song that is already playing goes on, like from the title to the menu
+    if (BURGER && SD_SongPlaying (STARTMUSIC + song))
+        return MacMusic_Position ();
     lastoffs = SD_MusicOff ();
     UNCACHEAUDIOCHUNK (STARTMUSIC + lastmusic);
 
@@ -5472,7 +5963,7 @@ DrawStripes (int y)
 {
     if (PROTOMARCH)
         return;                 // in the main menu only
-    if (!gamelayout->spear)
+    if (OLDMENUS)
     {
         VWB_Bar (0, y, 320, 24, 0);
         VWB_Hlin (0, 319, y + 22, STRIPE);
@@ -5512,7 +6003,7 @@ static long datafilesize (const char *name, const char *ext)
 // Fills in the layout of the data files with this extension in datadir. The releases that share an
 // extension are told apart by the number of pictures and sprites. Returns false if the version is unknown,
 // the prototypes and modified games for example, the layout is the most similar one then.
-static bool FindGameLayout (const char *name, gamelayout_t *layout)
+static bool FindLayout (const char *name, gamelayout_t *layout)
 {
     const bool threeepisodes = !strcmp(name, "wl3");
     const long numoffsets = datafilesize("vgahead.", mission && !strcmp(name, "sod") ? Mission_Graphics() : name) / 3;
@@ -5532,7 +6023,7 @@ static bool FindGameLayout (const char *name, gamelayout_t *layout)
     }
     *layout = gamelayouts[match < 0 ? first : match];
     if (layout->spear)
-        return match >= 0;
+        return match >= 0 || SodBeta_FindLayout (numoffsets, layout);
 
     // The number of sprites and sounds
     word pages[3] = { 0, 0, 0 };
@@ -5562,6 +6053,12 @@ static bool FindGameLayout (const char *name, gamelayout_t *layout)
         free(head);
         if (Rott_FindLayout (layout, numoffsets, offset > 0))
             match = 0;
+        // The Japanese version has the pictures of the source license and its own in another file
+        if (match >= 0 && numoffsets == 148 && !layout->rott && datafilesize("98head.", name) >= 134 * 4)
+        {
+            layout->pc98 = true;
+            layout->desc = "Wolfenstein 3D for the PC-98";
+        }
     }
     if (numsprites == lengthof(sprinv_v11) && layout->numphysprites == 436)
     {
@@ -5590,12 +6087,20 @@ static bool FindGameLayout (const char *name, gamelayout_t *layout)
            && datafilesize("audiohed.", name) / 4 == 3 * layout->lastsound + layout->lastmusic + 1;
 }
 
-// Returns true if the port can play the game files in datadir.
-bool KnownDataVersion (const char *name)
+static bool FindGameLayout (const char *name, gamelayout_t *layout)
 {
-    gamelayout_t layout;
+    const bool known = FindLayout (name, layout);
 
-    return FindGameLayout (name, &layout);
+    // The betas of Spear came before most of the changes of its version 1.0
+    layout->rules = layout->sodbeta ? 120 : layout->proto ? 90 : !strcmp(layout->name, "wl1a0") ? 100 : layout->may92 ? 105
+        : !layout->apogee_1_1 ? 140 : layout->sprinv == sprinv_v11 ? 110 : 120;
+    return known;
+}
+
+// Returns true if the port can play the game files in datadir.
+bool KnownDataVersion (const char *name, gamelayout_t *layout)
+{
+    return FindGameLayout (name, layout);
 }
 
 void
@@ -5614,6 +6119,11 @@ CheckForEpisodes (void)
 
         if (param_game && strcmp(param_game, gamenames[i]))
             continue;
+        if (!strcmp(gamenames[i], "mac") || !strcmp(gamenames[i], "snes"))
+        {
+            name = graphname = Burger_Find(gamenames[i]);
+            continue;
+        }
 
         // The mission option only applies to Spear of Destiny
         if (param_mission > 0 && !issod)
@@ -5655,16 +6165,30 @@ CheckForEpisodes (void)
     printf("Data dir: %s (%s)\n", datadir, name);
 
     static gamelayout_t layout;
-    if (!FindGameLayout (name, &layout) && !param_ignorenumchunks)
-        Quit (name[0] != 'w' ? "This version of Spear of Destiny was modified and does not work."
-              : "This version of Wolfenstein 3D is an early prototype or was modified.\n\nThe full versions 1.1 to 1.4, "
-              "the shareware versions 1.0 to 1.4\nand the prototypes of March 12, March 14, April 13, April 16,\nMay 14 and May 30, 1992 and of Rise of the Triad are supported.");
+    if (name[0] == 'm' || !strcmp(name, "snes"))
+        Burger_FindLayout (&layout, name);
+    else
+    {
+        if (!param_ignorenumchunks)
+            CheckDamage (extension, graphname, false);
+        if (!FindGameLayout (name, &layout) && !param_ignorenumchunks)
+        {
+            CheckDamage (extension, graphname, true);
+            Quit (name[0] != 'w' ? "This version of Spear of Destiny was modified and does not work."
+                  : "This version of Wolfenstein 3D is an early prototype or was modified.\n\nThe full versions 1.1 to 1.4, "
+                  "the shareware versions 1.0 to 1.4,\nthe prototypes from March 12, March 14, April 13, April 16,\nMay 14 and May 30, 1992, and Rise of the Triad are supported.");
+        }
+    }
 
     gamelayout = &layout;
     if (layout.may92)
         SetMay92States ();
+    if (layout.sodbeta == 1)
+        states[s_spectrewake].next = s_spectrewait1;    // it only comes back when somebody is seen again
     if (PROTO)
         Proto_Setup ();
+    if (PC98)
+        Pc98_Setup ();
 
     if (HaveHelpText ())
     {
@@ -5674,6 +6198,8 @@ CheckForEpisodes (void)
         MainMenu[displaymenu].routine = CP_ReadThis;
         MainMenu[displaymenu].active = 2;
     }
+    if (BURGER)
+        strcpy (MainMenu[backtodemo].string, "Back to Title");
     if (PROTO)
     {
         strcpy (MainMenu[viewscores].string, "Ordering Info");
@@ -5684,14 +6210,34 @@ CheckForEpisodes (void)
         NewItems.amount = 3;
         NewItems.curpos = 1;
     }
+    if (MACGAME)
+    {
+        strcpy (NewMenu[0].string, "Can I play daddy?");
+        strcpy (NewMenu[1].string, "Don't hurt me");
+        strcpy (NewMenu[3].string, "I am DEATH incarnate!");
+    }
+    if (SNESGAME)
+    {
+        // Three skills, a gap and the password. The beta has no skills yet.
+        static const char *const names[] = { "Easy", "Normal", "Hard" };
+
+        newskills = Snes_IsBeta () ? 1 : 3;
+        newpassword = newskills + 1;
+        for (int i = 0; i < newskills; i++)
+            strcpy (NewMenu[i].string, newskills == 1 ? "Start Game" : names[i]);
+        NewMenu[newskills].active = 0;
+        NewMenu[newskills].string[0] = 0;
+        NewMenu[newpassword].active = 1;
+        NewItems.amount = newpassword + 1;
+        NewItems.curpos = newskills == 1 ? 0 : 1;
+    }
 
     printf("Game layout: %s\n", gamelayout->desc);
 
     // Values that depend on the game version are filled in here.
-    color_hlite[0] = color_norml[0] = DEACTIVE;
     for (int i = 0; i < 9; i++)
         strcpy (endStrings[i], PROTOMARCH ? "Are you sure you want\nto quit this great game?"
-                               : gamelayout->spear ? spearendstrings[i] : wolfendstrings[i]);
+                               : PC98 ? QUITSUR : gamelayout->spear ? spearendstrings[i] : wolfendstrings[i]);
 
     if (!strcmp(name, "wl6"))
     {

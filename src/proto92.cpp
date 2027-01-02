@@ -318,17 +318,25 @@ void Proto_Preload (void)
 }
 
 // random() of the compiler, which always begins with the same numbers
+static uint32_t demoseed = 1;
+
 int Proto_Random (int limit)
 {
-    static uint32_t seed = 1;
+    uint32_t &seed = demoseed;
 
-    if (limit < 0)
-    {
-        seed = 1;
-        return 0;
-    }
     seed = seed * 0x015a4e35 + 1;
     return (int) (((seed >> 16) & 0x7fff) * limit / 0x8000);
+}
+
+// They are never restarted, a demo begins with what the one before it has left.
+void Proto_DemoSeed (int demonumber, bool loaded)
+{
+    static uint32_t seeds[4] = { 1 };
+
+    if (!loaded)
+        demoseed = seeds[demonumber & 3] ? seeds[demonumber & 3] : 1;
+    else if ((demonumber & 3) < 3)
+        seeds[(demonumber & 3) + 1] = demoseed;
 }
 
 bool Proto_HasDemo (void)

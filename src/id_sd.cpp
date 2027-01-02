@@ -30,6 +30,7 @@
 #include "wl_def.h"
 #include "port.h"
 #include "opl3.h"
+#include "burger.h"
 
 #define ORIGSAMPLERATE 7042
 
@@ -51,10 +52,14 @@ typedef struct
     Uint32 offset; // in bytes
     Uint32 started;
     int left, right; // gain, 0 to PAN_MAX
+    double step, position;  // another pitch than the sound has, only on the Super Nintendo; position in frames
 } digichannel;
 
 #define PAN_MAX 255
 #define RESERVED_CHANNELS 2 // player and boss weapon sounds
+
+int TickBase = 70;
+int burgersource;               // who makes the next sound, see burgerchannel
 
 static digichunk SoundChunks[STARTMUSIC - STARTDIGISOUNDS] = {{0}};
 static digichannel digichannels[NUM_DIGI_CHANNELS];
@@ -105,6 +110,7 @@ static  Instrument              alZeroInst;
 
 //      Sequencer variables
 static  volatile boolean        sqActive;
+static  int                     burgersong, burgerposition;     // see macmusic.cpp
 static  word                   *sqHack;
 static  word                   *sqHackPtr;
 static  int                     sqHackLen;
@@ -341,8 +347,73 @@ SD_StopDigitized(void)
     }
 }
 
+// The Macintosh plays five effects at once. Some of them, like the shots, start again instead of playing twice.
+// The Super Nintendo has two channels left beside the music. A new sound of the same source takes the place of the
+// old one.
+static int burgerchannel(int which)
+{
+    static const int again[] = { BS_GETAMMO, BS_HEAL, BS_KNIFE, BS_KNIFEMISS, BS_CHAINGUN, BS_MACHINEGUN, BS_PISTOL, BS_FLAME,
+                                 BS_ROCKET, BS_BIGGUN, BS_MECHSTEP, BS_BOOM, BS_HITWALL, BS_SIGHT, BS_SIGHT2, BS_SIGHT3,
+                                 BS_SIGHT4, BS_GUTEN, BS_SHIT, BS_SHITHEAD, BS_COMEHERE, BS_HITLERSEE };
+    static int sources[2], next;
+    int best = 0;
+
+    if (SNESGAME)
+    {
+        for (int i = 0; i < 2; i++)
+            if (burgersource && sources[i] == burgersource)
+            {
+                if (next == i)
+                    next ^= 1;
+                return i;
+            }
+        best = next;
+        next ^= 1;
+        sources[best] = burgersource;
+        return best;
+    }
+    for (size_t i = 0; i < lengthof(again); i++)
+        for (int j = 0; j < 5 && again[i] == which; j++)
+            if (digichannels[j].chunk == &SoundChunks[which])
+                return j;
+    for (int i = 0; i < 5; i++)
+    {
+        if (!digichannels[i].chunk)
+            return i;
+        if (digichannels[i].started < digichannels[best].started)
+            best = i;
+    }
+    return best;
+}
+
+void SD_StopBurgerSound(int which)
+{
+    SDL_LockMutex(audioMutex);
+    for (int i = 0; i < NUM_DIGI_CHANNELS; i++)
+        if (digichannels[i].chunk == &SoundChunks[which])
+            HaltDigiChannel(i);
+    SDL_UnlockMutex(audioMutex);
+}
+
+// The volume of both sides in 1/8, and the pitch
+void SD_PlayBurgerSound(int which, int left, int right, double pitch)
+{
+    if (DigiMode == sds_Off || which < 0 || SoundChunks[which].abuf == NULL)
+        return;
+
+    SDL_LockMutex(audioMutex);
+    const int channel = SD_PlayDigitized((word) which, 0, 0);
+    digichannels[channel].left = PAN_MAX * left / 8;
+    digichannels[channel].right = PAN_MAX * right / 8;
+    digichannels[channel].step = pitch;
+    SDL_UnlockMutex(audioMutex);
+}
+
 int SD_GetChannelForDigi(int which)
 {
+    if (BURGER)
+        return burgerchannel(which);
+
     if(DigiChannel[which] != -1) return DigiChannel[which];
 
     return FindDigiChannel();
@@ -367,8 +438,33 @@ void SD_SetPosition(int channel, int leftpos, int rightpos)
     }
 }
 
+// Turns a sound into the format of the mixer
+static void convertsound(int which, const byte *samples, int size, int rate, SDL_AudioFormat format = SDL_AUDIO_U8)
+{
+    const SDL_AudioSpec srcspec = {format, 1, rate};
+    const SDL_AudioSpec dstspec = {SDL_AUDIO_S16, 2, param_samplerate};
+    Uint8 *buf;
+    int len;
+
+    if (!SDL_ConvertAudioSamples(&srcspec, samples, size, &dstspec, &buf, &len))
+      Quit("SDL_ConvertAudioSamples: %s\n", SDL_GetError());
+
+    SoundChunks[which].abuf = buf;
+    SoundChunks[which].alen = len;
+}
+
 void SD_PrepareSound(int which)
 {
+    if (BURGER)
+    {
+        const bsound_t &sound = bdata.sounds[which];
+        if (!sound.fine.empty())
+            convertsound(which, (const byte *) &sound.fine[0], (int) sound.fine.size() * 2, sound.rate, SDL_AUDIO_S16);
+        else if (!sound.samples.empty())
+            convertsound(which, &sound.samples[0], (int) sound.samples.size(), sound.rate);
+        return;
+    }
+
     if(DigiList == NULL)
         Quit("SD_PrepareSound(%i): DigiList not initialized!\n", which);
 
@@ -382,19 +478,16 @@ void SD_PrepareSound(int which)
     if(origsamples + size >= PM_GetEnd())
         Quit("SD_PrepareSound(%i): Sound reaches out of page file!\n", which);
 
-    const SDL_AudioSpec srcspec = {SDL_AUDIO_U8, 1, ORIGSAMPLERATE};
-    const SDL_AudioSpec dstspec = {SDL_AUDIO_S16, 2, param_samplerate};
-    Uint8 *buf;
-    int len;
+    convertsound(which, origsamples, size, ORIGSAMPLERATE);
+}
 
-    if (!SDL_ConvertAudioSamples(&srcspec, origsamples, size, &dstspec, &buf, &len))
-    {
-      Quit("SDL_ConvertAudioSamples: %s\n", SDL_GetError());
-    }
-
-    digichunk *const chunk = &SoundChunks[which];
-    chunk->abuf = buf;
-    chunk->alen = len;
+// The sound of BURGER games has new samples
+void SD_ReplaceSound(int which)
+{
+    SD_StopBurgerSound(which);
+    SDL_free(SoundChunks[which].abuf);
+    SoundChunks[which].abuf = NULL;
+    SD_PrepareSound(which);
 }
 
 int SD_PlayDigitized(word which,int leftpos,int rightpos)
@@ -426,6 +519,8 @@ int SD_PlayDigitized(word which,int leftpos,int rightpos)
 
     ch->chunk = sample;
     ch->offset = 0;
+    ch->step = 1;
+    ch->position = 0;
     ch->started = playcounter++;
 
     SDL_UnlockMutex(audioMutex);
@@ -464,6 +559,14 @@ SD_SetDigiDevice(SDSMode mode)
 void
 SDL_SetupDigi(void)
 {
+    if (BURGER)
+    {
+        NumDigi = NUMBSOUNDS;
+        for (int i = 0; i < LASTSOUND; i++)
+            DigiMap[i] = DigiChannel[i] = -1;
+        return;
+    }
+
     // Correct padding enforced by PM_Startup()
     word *soundInfoPage = (word *) (void *) PM_GetPage(ChunksInFile-1);
     NumDigi = (word) PM_GetPageSize(ChunksInFile - 1) / 4;
@@ -757,11 +860,32 @@ int numreadysamples = 0;
 int soundTimeCounter = 5;
 int samplesPerMusicTick;
 
+static volatile int musicfade = 100;     // percent of the volume in the settings
+
+void SD_SetMusicFade(int percent)
+{
+    musicfade = percent;
+}
+
+static volatile bool soundsheld, musicheld;
+
+// Everything goes on from the same place later
+void SD_Hold(bool sounds, bool music)
+{
+    SDL_LockMutex(audioMutex);
+    soundsheld = sounds;
+    musicheld = music;
+    SDL_UnlockMutex(audioMutex);
+}
+
 static void GenerateAdLib(int16_t *out, int frames)
 {
-    const int music = VolumeGain(port_musicvolume), effects = VolumeGain(port_soundvolume);
+    const int music = VolumeGain(port_musicvolume * musicfade / 100), effects = VolumeGain(port_soundvolume);
     int16_t buf[2 * 256];
 
+    // The Macintosh and Super Nintendo versions have no AdLib sounds, and the two chips cost more than all the rest.
+    if (BURGER)
+        return;
     while (frames > 0)
     {
         const int n = SDL_min(frames, 256);
@@ -825,7 +949,7 @@ static void SDL_IMFMusicPlayer(Uint8 *stream, int len)
 				}
 			}
         }
-        if(sqActive)
+        if(sqActive && sqHackPtr)
         {
             do
             {
@@ -859,8 +983,31 @@ static void MixDigiChannels(Sint16 *const out, const int frames)
             continue;
 
         const Sint16 *const src = (const Sint16 *)(void *)(ch->chunk->abuf + ch->offset);
-        const int gain = VolumeGain(port_soundvolume);
+        // On the Macintosh they are twice as loud as a note, see macmusic.cpp
+        const int gain = VolumeGain(port_soundvolume) / (MACGAME ? 4 : 1);
         const int left = ch->left * gain / 10000, right = ch->right * gain / 10000;
+        if (ch->step != 1)
+        {
+            const Sint16 *const all = (const Sint16 *)(void *)ch->chunk->abuf;
+            const int length = (int)(ch->chunk->alen / 4);
+
+            for (int j = 0; j < frames; j++)
+            {
+                const int at = (int)ch->position;
+                if (at + 1 >= length)
+                {
+                    HaltDigiChannel(i);
+                    break;
+                }
+                const double part = ch->position - at;
+                const int l = out[2 * j] + (int)(all[2 * at] + (all[2 * at + 2] - all[2 * at]) * part) * left / PAN_MAX;
+                const int r = out[2 * j + 1] + (int)(all[2 * at + 1] + (all[2 * at + 3] - all[2 * at + 1]) * part) * right / PAN_MAX;
+                out[2 * j] = SDL_clamp(l, SDL_MIN_SINT16, SDL_MAX_SINT16);
+                out[2 * j + 1] = SDL_clamp(r, SDL_MIN_SINT16, SDL_MAX_SINT16);
+                ch->position += ch->step;
+            }
+            continue;
+        }
         const int remaining = (ch->chunk->alen - ch->offset) / 4;
         const int n = remaining < frames ? remaining : frames;
 
@@ -893,7 +1040,10 @@ static void SDLCALL MixAudio(void *udata, SDL_AudioStream *stream,
         // The game writes to the sound chip too
         SDL_LockMutex(audioMutex);
         SDL_IMFMusicPlayer(buf, len);
-        MixDigiChannels((Sint16 *)(void *)buf, len / 4);
+        if (!musicheld)
+            MacMusic_Mix((Sint16 *)(void *)buf, len / 4, VolumeGain(port_musicvolume * musicfade / 100));
+        if (!soundsheld)
+            MixDigiChannels((Sint16 *)(void *)buf, len / 4);
         SDL_PCMixCallback(buf, len);
         SDL_UnlockMutex(audioMutex);
         SDL_PutAudioStreamData(stream, buf, len);
@@ -1066,6 +1216,19 @@ SD_PlaySound(soundnames sound)
     if (sound == (soundnames)-1 || (DigiMode == sds_Off && SoundMode == sdm_Off))
         return 0;
 
+    if (BURGER)
+    {
+        const int number = Burger_PcSound(sound);
+
+        if (DigiMode == sds_Off || number < 0 || SoundChunks[number].abuf == NULL)
+            return 0;
+        burgersource = Burger_SoundSource(number);
+        const int channel = SD_PlayDigitized(number, lp, rp);
+        SoundPositioned = ispos;
+        DigiNumber = sound;
+        return channel + 1;
+    }
+
     void *p = SoundTable[sound];
     s = (SoundCommon *) p;
 
@@ -1218,6 +1381,8 @@ SD_WaitSoundDone(void)
 void
 SD_MusicOn(void)
 {
+    if (BURGER)
+        MacMusic_Play(burgersong, burgerposition);
     sqActive = true;
 }
 
@@ -1231,6 +1396,14 @@ int
 SD_MusicOff(void)
 {
     word    i;
+
+    if (BURGER)
+    {
+        if (sqActive)
+            burgerposition = MacMusic_Stop();
+        sqActive = false;
+        return burgerposition;
+    }
 
     // [DenisBelmondo] backport ecwolf/k1n9_duk3 fixes
     SDL_LockMutex(audioMutex);
@@ -1260,6 +1433,12 @@ SD_MusicOff(void)
 void
 SD_StartMusic(int chunk)
 {
+    if (BURGER)
+    {
+        SD_ContinueMusic(chunk, 0);
+        return;
+    }
+
     SD_MusicOff();
 
     if (MusicMode == smm_AdLib)
@@ -1280,10 +1459,30 @@ SD_StartMusic(int chunk)
     }
 }
 
+static int songofchunk(int chunk)
+{
+    return chunk >= BURGERSONG ? chunk - BURGERSONG : Burger_MenuSong(chunk == STARTMUSIC + ENDLEVEL_MUS);
+}
+
+boolean
+SD_SongPlaying(int chunk)
+{
+    return sqActive && MusicMode == smm_AdLib && burgersong == songofchunk(chunk);
+}
+
 void
 SD_ContinueMusic(int chunk, int startoffs)
 {
     SD_MusicOff();
+
+    if (BURGER)
+    {
+        burgersong = songofchunk(chunk);
+        burgerposition = startoffs;
+        if (MusicMode == smm_AdLib)
+            SD_MusicOn();
+        return;
+    }
 
     if (MusicMode == smm_AdLib)
     {

@@ -201,8 +201,8 @@ static bool convert (const std::vector<byte> &data, int version, std::vector<byt
             onmap[x][y] = in.u16();
     in.check(start);
 
-    byte connect[NUMAREAS * NUMAREAS];
-    boolean byplayer[NUMAREAS];
+    byte connect[OLDAREAS * OLDAREAS];
+    boolean byplayer[OLDAREAS];
     for (byte &c : connect)
         c = in.u8();
     for (boolean &b : byplayer)

@@ -135,6 +135,7 @@ typedef	struct		{
 extern std::unordered_map<ScanCode, boolean> Keyboard;
 extern           boolean    MousePresent;
 extern  volatile boolean    Paused;
+extern  volatile boolean    PausedItself;
 extern  volatile char       LastASCII;
 extern           ScanCode   LastScan;
 
@@ -172,8 +173,21 @@ int     IN_MouseButtons (void);
 
 boolean IN_JoyPresent();
 void    IN_ToggleFullScreen(void);
+void    IN_ApplyPadBackground(void);
 void    IN_HandlePadDevice(const SDL_Event *event);
 boolean IN_SteamDeck(void);
+boolean IN_IsActivePad(SDL_JoystickID id);
+int     IN_Touchpads(void);                 // of the controller that is in use
+
+// touch.cpp
+bool    Touch_Event(const SDL_Event *event);
+boolean IN_GetTap(int *x, int *y);          // of the 320x200 screen
+void    IN_ForgetTap(void);
+boolean IN_TouchMenus(void);
+boolean IN_FingerDown(void);
+void    IN_UpdateTouch(void);
+int     IN_TouchpadMouse(int move);
+float   IN_TouchpadTurn(void);
 int     IN_PadStyle(void);          // which buttons to show, PADSTYLE_*
 boolean IN_PadActive(void);         // the pad was used last, show its buttons
 void    IN_GetPadSticks(float *movex, float *movey, float *turnx);
@@ -181,6 +195,7 @@ extern boolean IN_StickMenus;        // the left stick moves the cursor in menus
 void    IN_GetRawStick(int right, float *x, float *y);
 void    IN_Rumble(int low, int high, int milliseconds);
 int     IN_JoyButtons (void);
+char    IN_TypedLetter (void);
 void    IN_GetJoyDelta(int *dx,int *dy);
 
 void    IN_StartAck(void);

@@ -8,7 +8,10 @@
 #endif
 
 #include "wl_def.h"
+#include "burger.h"
+#include "pc98.h"
 #include "port.h"
+#include "backup.h"
 #include "padglyph.h"
 #include "triad.h"
 #include <SDL3/SDL_main.h>
@@ -35,6 +38,29 @@
 
 =============================================================================
 */
+
+#ifdef _WIN32
+// The drivers of NVIDIA and AMD look for these two in a program. 1 = the faster one if a computer has two graphics chips.
+extern "C"
+{
+    __declspec(dllexport) DWORD NvOptimusEnablement = 1;
+    __declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1;
+}
+
+// The player can choose another one in the settings of Windows: System > Display > Graphics
+static void ChooseGraphicsChip (void)
+{
+    wchar_t path[1024], value[512];
+    DWORD size = sizeof(value) - sizeof(wchar_t);
+
+    if (!GetModuleFileNameW(NULL, path, lengthof(path)))
+        return;
+    memset(value, 0, sizeof(value));
+    if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\DirectX\\UserGpuPreferences", path, RRF_RT_REG_SZ, NULL, value, &size) == ERROR_SUCCESS
+        && wcsstr(value, L"GpuPreference=1"))
+        NvOptimusEnablement = AmdPowerXpressRequestHighPerformance = 0;
+}
+#endif
 
 extern boolean customsize;
 extern byte wolfsignon[], spearsignon[];
@@ -205,6 +231,16 @@ void ReadConfig(void)
             crosshair = false;
         }
 
+        // The modern keys, the files before 1.3.0 end here
+        controlset_t modern;
+        if (read(file,&modern,sizeof(modern)) == (int) sizeof(modern))
+        {
+            othercontrols = modern;
+            for (int i = 0; i < (int) lengthof(modern.mouse); i++)
+                if (modern.mouse[i] < bt_nobutton || modern.mouse[i] >= NUMBUTTONS)
+                    othercontrols.mouse[i] = bt_nobutton;
+        }
+
         close(file);
 #undef read2
 
@@ -273,6 +309,9 @@ noconfig:
         crosshair = false;
     }
 
+    if (port_moderncontrols)
+        Controls_Swap ();
+
     SD_SetMusicMode (sm);
     SD_SetSoundMode (sd);
     SD_SetDigiDevice (sds);
@@ -289,6 +328,9 @@ noconfig:
 void WriteConfig(void)
 {
     const char *const configpath = ConfigFilePath();
+
+    if (port_moderncontrols)
+        Controls_Swap ();                   // the keys of 1992 have the place that they always had
 
 #define write2(a,b,c) if(write(a,b,c)<0){close(file);return;}
     const int file = open(configpath, O_CREAT | O_WRONLY | O_BINARY, 0644);
@@ -328,9 +370,14 @@ void WriteConfig(void)
         // [FG] toggle crosshair
         write2(file,&crosshair,sizeof(crosshair));
 
+        write2(file,&othercontrols,sizeof(othercontrols));
+
         close(file);
     }
 #undef write2
+
+    if (port_moderncontrols)
+        Controls_Swap ();
 }
 
 
@@ -355,8 +402,17 @@ void NewGame (int difficulty,int episode)
     gamestate.health = 100;
     gamestate.ammo = STARTAMMO;
     gamestate.lives = 3;
-    gamestate.nextextra = PROTOMARCH ? 10000 : EXTRAPOINTS;
+    gamestate.nextextra = EXTRAPOINTS;
     gamestate.episode=episode;
+    if (BURGER)
+    {
+        Burger_NewGame ();
+        gamestate.lives = 2;                // without the one that is played
+        if (MACGAME)
+            godmode = false;                    // belongs to the game there
+        else
+            Snes_ForgetPassword ();
+    }
 
     startgame = true;
 }
@@ -466,8 +522,9 @@ boolean SaveTheGame(FILE *file,int x,int y)
         }
     }
 
-    fwrite (areaconnect,sizeof(areaconnect),1,file);
-    fwrite (areabyplayer,sizeof(areabyplayer),1,file);
+    for (i=0;i<NUMAREAS;i++)
+        fwrite (areaconnect[i],NUMAREAS,1,file);
+    fwrite (areabyplayer,sizeof(areabyplayer[0])*NUMAREAS,1,file);
 
     // player object needs special treatment as it's in WL_AGENT.CPP and not in
     // WL_ACT2.CPP which could cause problems for the relative addressing
@@ -534,6 +591,7 @@ boolean SaveTheGame(FILE *file,int x,int y)
 
     fwrite (&lastgamemusicoffset,sizeof(lastgamemusicoffset),1,file);
     Map_Save (file);
+    Burger_Save (file);
     Mission_Save (file);
 
     return(true);
@@ -557,6 +615,7 @@ static statetype *legacystate (const statetype *saved)
 static bool validsave (FILE *file)
 {
     const long position = ftell (file);
+    const int lastweapon = BURGER ? wp_launcher : wp_chaingun;
     gametype gs;
     word number;
     objtype ob;
@@ -565,18 +624,18 @@ static bool validsave (FILE *file)
     int actors = 0, i;
     bool valid = false;
 
-    if (!fread (&gs,sizeof(gs),1,file) || gs.episode < 0 || gs.mapon < 0 || !CA_LevelExists (gs.mapon+10*gs.episode)
+    if (!fread (&gs,sizeof(gs),1,file) || gs.episode < 0 || gs.mapon < 0 || !CA_LevelExists (gs.mapon+EPISODELEVELS*gs.episode)
         || gs.difficulty < gd_baby || gs.difficulty > gd_hard || gs.health < 0 || gs.health > 100
-        || gs.faceframe < 0 || gs.faceframe > 3 || gs.weapon < wp_none || gs.weapon > wp_chaingun
-        || gs.bestweapon < wp_none || gs.bestweapon > wp_chaingun
-        || gs.chosenweapon < wp_none || gs.chosenweapon > wp_chaingun)
+        || gs.faceframe < 0 || gs.faceframe > 3 || gs.weapon < wp_none || gs.weapon > lastweapon
+        || gs.bestweapon < wp_none || gs.bestweapon > lastweapon
+        || gs.chosenweapon < wp_none || gs.chosenweapon > lastweapon)
         goto done;
     if (fseek (file,sizeof(LRstruct)*LRpack+sizeof(tilemap),SEEK_CUR))
         goto done;
     for (i=0;i<MAPSIZE*MAPSIZE;i++)
         if (!fread (&number,sizeof(number),1,file) || ((number & 0x8000) && (number & 0x7fff) >= MAXACTORS))
             goto done;
-    if (fseek (file,sizeof(areaconnect)+sizeof(areabyplayer),SEEK_CUR))
+    if (fseek (file,NUMAREAS*NUMAREAS+sizeof(areabyplayer[0])*NUMAREAS,SEEK_CUR))
         goto done;
     do
     {
@@ -644,6 +703,8 @@ boolean LoadTheGame(FILE *file,int x,int y)
     DiskFlopAnim(x,y);
     fread2 (&gamestate,sizeof(gamestate),1,file);
     checksum = DoChecksum((byte *)&gamestate,sizeof(gamestate),checksum);
+    if (SNESGAME)                               // games from before it had its own three skills, the beta has none
+        gamestate.difficulty = Snes_IsBeta () ? (int) gd_easy : SDL_min (gamestate.difficulty, (int) gd_medium);
 
     DiskFlopAnim(x,y);
     fread2 (&LevelRatios[0],sizeof(LRstruct)*LRpack,1,file);
@@ -671,8 +732,9 @@ boolean LoadTheGame(FILE *file,int x,int y)
         }
     }
 
-    fread2 (areaconnect,sizeof(areaconnect),1,file);
-    fread2 (areabyplayer,sizeof(areabyplayer),1,file);
+    for (i=0;i<NUMAREAS;i++)
+        fread2 (areaconnect[i],NUMAREAS,1,file);
+    fread2 (areabyplayer,sizeof(areabyplayer[0])*NUMAREAS,1,file);
 
     InitActorList ();
     DiskFlopAnim(x,y);
@@ -767,6 +829,7 @@ boolean LoadTheGame(FILE *file,int x,int y)
     fread2 (&lastgamemusicoffset,sizeof(lastgamemusicoffset),1,file);
     if(lastgamemusicoffset<0) lastgamemusicoffset=0;
     Map_Load (file);
+    Burger_Load (file);
 #undef fread2
 
 
@@ -892,7 +955,19 @@ void BuildTables (void)
 */
 
 // Width of the part of the view that a 4:3 screen shows
-static int ProjectionWidth (void)
+// The status bar of the Super Nintendo is 32 of the 192 lines that the view and the bar have together
+int StatusHeight (void)
+{
+    return SNESGAME ? (int) (screenHeight / 12.0 + 0.5) * 2 : (int) scaleFactor * STATUSLINES;
+}
+
+// The view of the Super Nintendo has 224x160 pixels, they are 8/7 times as wide as high
+static double viewratio (void)
+{
+    return SNESGAME ? 160 * 7 / (224 * 8 * 1.2) : HEIGHTRATIO;
+}
+
+int ProjectionWidth (void)
 {
     return screenXofs ? (int) ((int64_t) viewwidth * 320 * scaleFactor / screenWidth) : viewwidth;
 }
@@ -908,6 +983,12 @@ void CalcProjection (int32_t focal)
 
     focallength = focal;
     facedist = focal+MINDIST;
+    if (BURGER)
+    {
+        // The view starts at the player and not behind him. The Macintosh shows 90 degrees, the Super Nintendo 64.
+        focallength = 0;
+        facedist = SNESGAME ? VIEWGLOBAL * 0.8 : VIEWGLOBAL * 0.5;
+    }
     halfview = viewwidth/2;                                 // half view in pixels
 
     // A wide screen shows more at the sides, everything keeps its size
@@ -924,6 +1005,8 @@ void CalcProjection (int32_t focal)
     // the heightbuffer.  The pixel height is height>>2
     //
     heightnumerator = (TILEGLOBAL*scale)>>6;
+    if (BURGER)
+        heightnumerator = (int32_t) (TILEGLOBAL / 64 * (projwidth / 2 * (SNESGAME ? 1.12 : 1.125)));    // the height of a wall one tile away
 
     //
     // calculate the angle offset from view angle of each pixel's ray
@@ -935,6 +1018,10 @@ void CalcProjection (int32_t focal)
         tang = (int32_t)i*VIEWGLOBAL/projwidth/facedist;
         angle = (float) atan(tang);
         intang = (int) (angle*radtoint);
+        // Rounded down on both sides, the strip in the middle is twice as wide as the others and stands out on a
+        // wall. The demos of the DOS versions depend on it.
+        if (BURGER)
+            intang = (int) lround (atan ((i + 0.5) * VIEWGLOBAL / projwidth / facedist) * radtoint);
         pixelangle[halfview-1-i] = intang;
         pixelangle[halfview+i] = -intang;
     }
@@ -983,6 +1070,22 @@ void SignonScreen (void)                        // VGA version
     byte *const signon = gamelayout->spear ? spearsignon : wolfsignon;
 
     VL_SetVGAPlaneMode ();
+    if (BURGER)
+    {
+        VL_ClearScreen (0);
+        VW_UpdateScreen ();
+        Burger_Setup ();
+        VL_SetPalette (gamepal, true);
+        return;
+    }
+
+    if (PC98)
+    {
+        // The Japanese version has no such screen
+        VL_ClearScreen (0);
+        VW_UpdateScreen ();
+        return;
+    }
 
     LoadSignon (signon);
     VL_MungePic (signon,320,200);
@@ -1000,6 +1103,8 @@ void SignonScreen (void)                        // VGA version
 
 void FinishSignon (void)
 {
+    if (BURGER || PC98)
+        return;
     if (!gamelayout->spear)
     {
         VW_Bar (0,189,300,11,VL_GetPixel(screenXofs,0));
@@ -1181,7 +1286,12 @@ static void initdigimap (const int *map)
 
 void InitDigiMap (void)
 {
-    if (gamelayout->spear)
+    if (BURGER)
+    {
+        for (int i = 0; i < NUMBSOUNDS; i++)
+            SD_PrepareSound (i);
+    }
+    else if (gamelayout->spear)
     {
         initdigimap (speardigimap);
         if (!gamelayout->spear_demo)
@@ -1343,6 +1453,19 @@ void DoJukebox(void)
     UnCacheLump (gamelayout->spear ? LUMP_BACKDROP : LUMP_CONTROLS);
 }
 
+// M is held while the game starts. The first shareware version and the betas of Spear do not have it yet.
+static bool JukeboxWanted (void)
+{
+    if (BURGER || PROTO || ROTT || gamelayout->spear_demo || gamelayout->sodbeta || !strcmp (gamelayout->name, "wl1a0"))
+        return false;
+#ifdef _WIN32
+    // Windows does not tell about keys that were pressed before the window was there
+    if (GetAsyncKeyState ('M') & 0x8000)
+        return true;
+#endif
+    return Keyboard[sc_M];
+}
+
 /*
 ==========================
 =
@@ -1398,7 +1521,7 @@ static void InitGame()
 //
 	IN_ProcessEvents();
 
-    if (!gamelayout->spear_demo && Keyboard[sc_M])
+    if (JukeboxWanted ())
     {
         DoJukebox();
         didjukebox=true;
@@ -1408,7 +1531,8 @@ static void InitGame()
 //
 // draw intro screen stuff
 //
-    IntroScreen ();
+    if (!BURGER && !PC98)
+        IntroScreen ();
 
 //
 // load in and lock down some basic chunks
@@ -1428,7 +1552,11 @@ static void InitGame()
 //
     InitRedShifts ();
     if(!didjukebox)
+    {
         FinishSignon();
+        if(JukeboxWanted ())
+            DoJukebox();
+    }
 
 }
 
@@ -1453,7 +1581,7 @@ boolean SetViewSize (unsigned width, unsigned height)
     else
     {
         viewscreenx = (screenWidth-viewwidth) / 2;
-        viewscreeny = (screenHeight-scaleFactor*STATUSLINES-viewheight)/2;
+        viewscreeny = (screenHeight-StatusHeight()-viewheight)/2;
         screenofs = viewscreeny*screenWidth+viewscreenx;
     }
 
@@ -1482,13 +1610,13 @@ void ShowViewSize (int width)
     else if(width == 20)
     {
         viewwidth = screenWidth;
-        viewheight = screenHeight - scaleFactor*STATUSLINES;
+        viewheight = screenHeight - StatusHeight();
         DrawPlayBorder ();
     }
     else
     {
         viewwidth = width*16*screenWidth/320;
-        viewheight = (int) (width*16*HEIGHTRATIO*screenHeight/200);
+        viewheight = (int) (width*16*viewratio()*screenHeight/200);
         DrawPlayBorder ();
     }
 
@@ -1503,9 +1631,9 @@ void NewViewSize (int width)
     if(viewsize == 21)
         SetViewSize(screenWidth, screenHeight);
     else if(viewsize == 20)
-        SetViewSize(screenWidth, screenHeight - scaleFactor * STATUSLINES);
+        SetViewSize(screenWidth, screenHeight - StatusHeight());
     else
-        SetViewSize(width*16*screenWidth/320, (unsigned) (width*16*HEIGHTRATIO*screenHeight/200));
+        SetViewSize(width*16*screenWidth/320, (unsigned) (width*16*viewratio()*screenHeight/200));
 }
 
 
@@ -1613,14 +1741,16 @@ static void DemoLoop()
 
         if (!gamelayout->spear)
         {
-            gamestate.episode = param_tedlevel/10;
-            gamestate.mapon = param_tedlevel%10;
+            gamestate.episode = param_tedlevel/EPISODELEVELS;
+            gamestate.mapon = param_tedlevel%EPISODELEVELS;
         }
         else
         {
             gamestate.episode = 0;
             gamestate.mapon = param_tedlevel;
         }
+        if (!CA_LevelExists(param_tedlevel))
+            Quit("This game has no level %d.", param_tedlevel);
         GameLoop();
         Quit (NULL);
     }
@@ -1638,8 +1768,10 @@ if (!param_demotest)
     if (PROTO != PROTO_MAR12)
         StartCPMusic(INTROSONG);
 
-    if (!param_nowait && PROTO != PROTO_MAR12)
+    if (!param_nowait && PROTO != PROTO_MAR12 && !BURGER)
         PG13 ();
+    if (!param_nowait && SNESGAME)
+        Snes_Intro ();
 
 }
 
@@ -1648,7 +1780,36 @@ if (!param_demotest)
         if (PROTO && !param_nowait)
             Proto_TitleLoop ();
 
-        while (!param_nowait && !PROTO)
+        while (!param_nowait && BURGER)
+        {
+            if (Burger_Title ())
+                break;
+            if (SNESGAME && Snes_DemoData (0))
+            {
+                // Two demos with the credits between them, or one in the beta. A key opens the menu.
+                Snes_PlayDemo (0);
+                if (playstate == ex_abort)
+                    break;
+                if (Snes_DemoData (1))
+                {
+                    if (Snes_CreditsPage ())
+                        break;
+                    Snes_PlayDemo (1);
+                    if (playstate == ex_abort)
+                        break;
+                }
+                StartCPMusic (INTROSONG);
+                continue;
+            }
+            DrawHighScores ();
+            VW_UpdateScreen ();
+            VW_FadeIn ();
+            if (IN_UserInput (TickBase * 10))
+                break;
+            VW_FadeOut ();
+        }
+
+        while (!param_nowait && !PROTO && !BURGER)
         {
 //
 // title page
@@ -1656,7 +1817,17 @@ if (!param_demotest)
 if (!param_demotest)
 {
 
-            if (gamelayout->spear)
+            if (gamelayout->sodbeta == 1)
+            {
+                SDL_Color pal[256];
+                CA_CacheGrChunk (TITLEPALETTE);
+                VL_ConvertPalette(grsegs[TITLEPALETTE], pal, 256);
+                CA_CacheScreen (TITLEPIC);
+                VW_UpdateScreen ();
+                VL_FadeIn(0,255,pal,30);
+                UNCACHEGRCHUNK (TITLEPALETTE);
+            }
+            else if (gamelayout->spear)
             {
                 SDL_Color pal[256];
                 CA_CacheGrChunk (TITLEPALETTE);
@@ -1676,7 +1847,10 @@ if (!param_demotest)
             }
             else
             {
-                CA_CacheScreen (TITLEPIC);
+                if (PC98)
+                    Pc98_DrawPicture (JP_TITLE, 0, 0);
+                else
+                    CA_CacheScreen (TITLEPIC);
                 VW_UpdateScreen ();
                 VW_FadeIn();
             }
@@ -1686,7 +1860,10 @@ if (!param_demotest)
 //
 // credits page
 //
-            CA_CacheScreen (CREDITSPIC);
+            if (PC98)
+                Pc98_DrawPicture (JP_CREDITS, 0, 0);
+            else
+                CA_CacheScreen (CREDITSPIC);
             VW_UpdateScreen();
             VW_FadeIn ();
             if (IN_UserInput(TickBase*10))
@@ -1705,15 +1882,6 @@ if (!param_demotest)
 //
 // demo
 //
-            // The demos before 1.4 were recorded with other rules and would go wrong
-            if (gamelayout->apogee_1_1 || !strcmp(gamelayout->name, "wl1a0"))
-            {
-                VW_FadeOut();
-                if(screenHeight % 200 != 0)
-                    VL_ClearScreen(0);
-                continue;
-            }
-
             // They were recorded in the first mission, the original plays them in the levels of the others too
             Mission_Switch (1);
             if (!gamelayout->spear_demo)
@@ -1737,7 +1905,7 @@ if (!param_demotest)
 
         if (Keyboard[sc_Tab] && param_debugmode)
             RecordDemo ();
-        else
+        else if (!(BURGER && startgame))        // a level was chosen on a hidden screen
             US_ControlPanel (0);
 
         if (startgame || loadedgame)
@@ -1957,7 +2125,7 @@ static void CheckParameters(int argc, char *argv[])
     {
         if(hasError) printf("\n");
         printf(
-            "Based on Wolf4SDL by Moritz \"Ripper\" Kroll\n"
+            "Started out from Intenseflow by Fabian Greffrath and Wolf4SDL by Moritz \"Ripper\" Kroll\n"
             "Original Wolfenstein 3D by id Software\n\n"
             "Usage: wolf3dport [options]\n"
             "Options:\n"
@@ -2020,12 +2188,35 @@ int main (int argc, char *argv[])
         return Port_ImportSaves();
     if (CheckParameter(argc, argv, "--checkdata"))
         return Port_CheckData();
+    if (argc == 4 && !strcmp(argv[1], "--findgames"))
+        return Finder_Find(argv[2], argv[3]);
+    if (argc == 5 && !strcmp(argv[1], "--copygame"))
+        return Finder_Copy(argv[2], argv[3], argv[4]);
+    if (argc == 5 && !strcmp(argv[1], "--backup"))
+        return Backup_Pack(argv[2], argv[3], argv[4]);
+    if (argc == 4 && !strcmp(argv[1], "--restore"))
+        return Backup_Restore(argv[2], argv[3]);
+    if (argc == 4 && !strcmp(argv[1], "--copymusic"))
+        return Finder_CopyMusic(argv[2], argv[3]);
+#ifdef DECKHELPER
+    if (argc == 8 && !strcmp(argv[1], "--addgame"))
+        return Steam_Add(argv[2], argv[3], argv[4], argv[5], argv[6], argv[7]);
+    if (argc == 5 && !strcmp(argv[1], "--removegame"))
+        return Steam_Remove(argv[2], argv[3], argv[4]);
+    if (argc == 4 && !strcmp(argv[1], "--icon"))
+        return Steam_Icon(argv[2], argv[3]);
+    return 1;                               // it is not the game
+#endif
 
     Port_ReadSettings();
     CheckExeSuffix(argv);
     CheckParameters(argc, argv);
     Port_ImportRequested();
 
+#ifdef _WIN32
+    ChooseGraphicsChip();
+#endif
+    IN_ApplyPadBackground();
     if(!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD))
     {
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, PROJECT_STRING, SDL_GetError(), NULL);
@@ -2039,6 +2230,7 @@ int main (int argc, char *argv[])
     if (param_game == NULL && param_mission <= 0)
     {
         VL_OpenScreen(PROJECT_NAME);
+        VL_SetIcon(7);
         IN_Startup();
         US_Startup();
         Triad_Run();                        // does not come back

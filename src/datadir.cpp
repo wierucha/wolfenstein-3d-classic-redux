@@ -5,6 +5,7 @@
 #include "port.h"
 
 #include <sys/stat.h>
+#include <string>
 
 #ifdef _WIN32
 #include <direct.h>
@@ -100,6 +101,23 @@ static void upperstring (char *s)
             *s -= 'a' - 'A';
 }
 
+#ifndef _WIN32
+struct finding_t
+{
+    std::string wanted, found;
+};
+
+static SDL_EnumerationResult SDLCALL comparename (void *userdata, const char *, const char *name)
+{
+    finding_t *const finding = static_cast<finding_t *>(userdata);
+
+    if (SDL_strcasecmp(name, finding->wanted.c_str()))
+        return SDL_ENUM_CONTINUE;
+    finding->found = name;
+    return SDL_ENUM_SUCCESS;
+}
+#endif
+
 // Check if a file exists by probing for common case variations of its filename.
 // Returns a newly allocated string that the caller is responsible for freeing.
 char *FileCaseExists (const char *path)
@@ -143,6 +161,18 @@ char *FileCaseExists (const char *path)
 
     // 5: no luck
     free(dup);
+
+#ifndef _WIN32
+    // Any other mix, Windows does not see a difference either
+    const std::string whole = path;
+    const size_t slash = whole.rfind('/');
+    const std::string dir = slash == std::string::npos ? "." : whole.substr(0, slash);
+    finding_t finding = { slash == std::string::npos ? whole : whole.substr(slash + 1), "" };
+
+    SDL_EnumerateDirectory(dir.c_str(), comparename, &finding);
+    if (!finding.found.empty() && fileexists((dir + "/" + finding.found).c_str()))
+        return strdup((dir + "/" + finding.found).c_str());
+#endif
     return NULL;
 }
 
@@ -239,6 +269,24 @@ void BuildDataDirList (void)
     if (numdatadirs > 0)
         return;
 
+    // The setup put another version in the place of the one in Steam, whose files may be back after an update.
+    if (const char *const program = SDL_GetBasePath())
+    {
+        char *const marker = joinpath(program, "wolf3dport-game", ".ini");
+        const bool replaced = fileexists(marker);
+
+        free(marker);
+        if (replaced)
+        {
+            const char *const parts[] = { program, "game" };
+            char *const path = joinstrings(parts, 2);
+
+            adddir(path);
+            free(path);
+            return;
+        }
+    }
+
     // Look in the current directory. The engine always did this.
     adddir(".");
 
@@ -251,7 +299,7 @@ void BuildDataDirList (void)
         // base and base\m1. It also works in the main directory or in base itself.
         static const char *const subdirs[] =
         {
-            "", "base", "base\\m1", "..\\base", "..\\base\\m1", "m1", ".."
+            "", "base", "base\\m1", "..\\base", "..\\base\\m1", "m1", "..", "game"
         };
 
         adddir(base);

@@ -19,6 +19,7 @@ extern  boolean  aspect; // [FG] aspect ratio correction
 extern  unsigned screenWidth, screenHeight, screenPitch, bufferPitch, curPitch;
 extern  unsigned scaleFactor;
 extern  unsigned screenXofs;        // where the 320 columns of the original start on a wide screen
+extern  unsigned screenYofs;        // and the 200 lines on the higher one of the Macintosh
 
 extern	boolean  screenfaded;
 
@@ -38,6 +39,7 @@ void VL_Delay (int ms);             // waits and keeps the picture alive
 extern SDL_Renderer *renderer;
 void VL_CreateWindow (const char *title);
 void VL_OpenScreen (const char *title);
+void VL_SetIcon (int number);
 void VL_ChangeResolution (int newscale);
 void VL_SetResolution (int newscale);
 void VL_PickSize (int newscale);
@@ -63,11 +65,16 @@ void VL_Vlin            (int x, int y, int height, int color);
 void VL_BarScaledCoord  (int scx, int scy, int scwidth, int scheight, int color);
 void inline VL_Bar      (int x, int y, int width, int height, int color)
 {
-    // Whole lines reach to the edges of a wide screen
+    // Whole lines reach to the edges of a wide screen, the first and the last one to the ones of a high screen
     if (x == 0 && width == 320)
-        VL_BarScaledCoord(0, scaleFactor*y, screenWidth, scaleFactor*height, color);
+    {
+        const int top = y <= 0 ? 0 : screenYofs + scaleFactor*y;
+        const int bottom = y + height >= 200 ? screenHeight : screenYofs + scaleFactor*(y + height);
+
+        VL_BarScaledCoord(0, top, screenWidth, bottom - top, color);
+    }
     else
-        VL_BarScaledCoord(screenXofs + scaleFactor*x, scaleFactor*y,
+        VL_BarScaledCoord(screenXofs + scaleFactor*x, screenYofs + scaleFactor*y,
             scaleFactor*width, scaleFactor*height, color);
 }
 void inline VL_ClearScreen(int color)
@@ -88,7 +95,7 @@ void inline VL_MemToScreen (byte *source, int width, int height, int x, int y)
     if (width == 320 && screenXofs)
         VL_Bar(0, y, 320, height, 0);
     VL_MemToScreenScaledCoord(source, width, height,
-        screenXofs + scaleFactor*x, scaleFactor*y);
+        screenXofs + scaleFactor*x, screenYofs + scaleFactor*y);
 }
 
 
@@ -99,7 +106,7 @@ void inline VL_LatchToScreen (SDL_Surface *source, int xsrc, int ysrc,
     int width, int height, int xdest, int ydest)
 {
     VL_LatchToScreenScaledCoord(source,xsrc,ysrc,width,height,
-        screenXofs + scaleFactor*xdest,scaleFactor*ydest);
+        screenXofs + scaleFactor*xdest,screenYofs + scaleFactor*ydest);
 }
 void inline VL_LatchToScreenScaledCoord (SDL_Surface *source, int scx, int scy)
 {
@@ -108,5 +115,5 @@ void inline VL_LatchToScreenScaledCoord (SDL_Surface *source, int scx, int scy)
 void inline VL_LatchToScreen (SDL_Surface *source, int x, int y)
 {
     VL_LatchToScreenScaledCoord(source,0,0,source->w,source->h,
-        screenXofs + scaleFactor*x,scaleFactor*y);
+        screenXofs + scaleFactor*x,screenYofs + scaleFactor*y);
 }

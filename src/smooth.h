@@ -10,6 +10,7 @@ void Smooth_Reset (void);
 void Smooth_WaitForTic (void);  // draws extra frames until the next step is due
 void Smooth_BeginStep (void);   // remembers the state before a step
 void Smooth_EndStep (void);
+int Smooth_Share (int moved, float *rest);  // the part of a mouse movement that belongs to this step
 void Smooth_Refresh (void);     // ThreeDRefresh() for the current moment
 
 #endif

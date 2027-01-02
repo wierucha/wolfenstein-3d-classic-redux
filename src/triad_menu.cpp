@@ -499,9 +499,9 @@ static const struct { int scale; const char *name; } details[] =
     { 1, "Original" }, { 2, "Medium" }, { 4, "High" }, { 6, "Maximum" }
 };
 
-enum { V_DETAIL, V_FULLSCREEN, V_WIDESCREEN, V_SMOOTH, V_FLOORS, NUMVIEWITEMS };
+enum { V_DETAIL, V_FULLSCREEN, V_WIDESCREEN, V_SMOOTH, V_FLOORS, V_MODERN, V_BACKGROUND, NUMVIEWITEMS };
 
-static const item_t viewitems[NUMVIEWITEMS] = { { true }, { true }, { true }, { true }, { true } };
+static const item_t viewitems[NUMVIEWITEMS] = { { true }, { true }, { true }, { true }, { true }, { true }, { true } };
 
 static int currentdetail (void)
 {
@@ -518,11 +518,13 @@ static const menu_t viewscreen =
     {
         static const char *const names[NUMVIEWITEMS] =
         {
-            "Detail", "Fullscreen", "Widescreen", "Smooth motion", "Floors and ceilings"
+            "Detail", "Fullscreen", "Widescreen", "Smooth motion", "Floors and ceilings", "Modern controls",
+            "Controller always on"
         };
-        const bool on[NUMVIEWITEMS] = { false, fullscreen != 0, port_widescreen != 0, port_smooth != 0, triadplanes };
+        const bool on[NUMVIEWITEMS] = { false, fullscreen != 0, port_widescreen != 0, port_smooth != 0, triadplanes,
+            port_moderncontrols != 0, port_padbackground != 0 };
 
-        drawbox(0x28, 0x38, 0xf0, 0x48);
+        drawbox(0x28, 0x38, 0xf0, 0x62);
         for (int i = 0; i < NUMVIEWITEMS; i++)
         {
             const int left = 100, top = 64 + 13 * i;
@@ -573,6 +575,15 @@ static void runviewmenu (void)
                 break;
             case V_FLOORS:
                 triadplanes = !triadplanes;
+                break;
+            case V_MODERN:
+                port_moderncontrols = !port_moderncontrols;
+                Port_SaveSetting("moderncontrols", port_moderncontrols);
+                break;
+            case V_BACKGROUND:
+                port_padbackground = !port_padbackground;
+                IN_ApplyPadBackground();
+                Port_SaveSetting("backgroundpad", port_padbackground);
                 break;
         }
 }

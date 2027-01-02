@@ -1,6 +1,7 @@
 // WL_ACT1.C
 
 #include "wl_def.h"
+#include "burger.h"
 
 /*
 =============================================================================
@@ -337,7 +338,8 @@ Every time a door opens or closes the areabyplayer matrix gets recalculated.
 =============================================================================
 */
 
-#define OPENTICS        300
+#define OPENTICS        (MACGAME ? 120 : SNESGAME ? 200 : 300)
+#define DOORMOVE        (SNESGAME ? tics << 11 : tics << 10)
 
 doorobj_t       doorobjlist[MAXDOORS],*lastdoorobj;
 short           doornum;
@@ -345,9 +347,9 @@ short           doornum;
 word            doorposition[MAXDOORS];             // leading edge of door 0=closed
                                                     // 0xffff = fully open
 
-byte            areaconnect[NUMAREAS][NUMAREAS];
+byte            areaconnect[MAXAREAS][MAXAREAS];
 
-boolean         areabyplayer[NUMAREAS];
+boolean         areabyplayer[MAXAREAS];
 
 
 /*
@@ -476,6 +478,16 @@ void OpenDoor (int door)
 }
 
 
+// Can the player hear it, is one of the rooms at its sides connected?
+static bool besideplayer (int door)
+{
+    const word *const map = mapsegs[0] + (doorobjlist[door].tiley<<mapshift) + doorobjlist[door].tilex;
+    const int side = doorobjlist[door].vertical ? 1 : mapwidth;
+    const unsigned area1 = map[side] - AREATILE, area2 = map[-side] - AREATILE;
+
+    return (area1 < NUMAREAS && areabyplayer[area1]) || (area2 < NUMAREAS && areabyplayer[area2]);
+}
+
 /*
 =====================
 =
@@ -494,6 +506,30 @@ void CloseDoor (int door)
     //
     tilex = doorobjlist[door].tilex;
     tiley = doorobjlist[door].tiley;
+
+    if (BURGER)
+    {
+        // Bodies and items keep it open too, and it can be closed while it opens. Only the full Macintosh game
+        // has a sound for it.
+        if (doorobjlist[door].action != dr_opening)
+        {
+            const int32_t reach = 0x8200 + PLAYERSIZE;
+            const int found = Burger_InDoor (tilex, tiley);
+
+            if (found == 2)
+                doorobjlist[door].action = dr_wedged;
+            else if (found)
+                doorobjlist[door].ticcount = (short) (MACGAME ? 60 : 0);
+            if (found || (abs (player->x - (((int32_t) tilex << TILESHIFT) + TILEGLOBAL / 2)) <= reach
+                          && abs (player->y - (((int32_t) tiley << TILESHIFT) + TILEGLOBAL / 2)) <= reach))
+                return;
+        }
+        if (MACFULL && besideplayer (door))
+            SD_PlaySound (CLOSEDOORSND);
+        doorobjlist[door].action = dr_closing;
+        actorat[tilex][tiley] = (objtype *)(uintptr_t)(door | 0x80);
+        return;
+    }
 
     if (actorat[tilex][tiley])
         return;
@@ -656,7 +692,17 @@ void DoorOpening (int door)
             if (player->areanumber < NUMAREAS)
                 ConnectAreas ();
 
-            if (areabyplayer[area1])
+            if (BURGER)
+            {
+                if (!areabyplayer[area1] && !areabyplayer[area2])
+                    ;
+                else if (SNESGAME)
+                    Burger_SoundAt (BS_DOOR, ((int32_t) doorobjlist[door].tilex << TILESHIFT) + TILEGLOBAL / 2,
+                                    ((int32_t) doorobjlist[door].tiley << TILESHIFT) + TILEGLOBAL / 2, 0x400 + door);
+                else
+                    SD_PlaySound (OPENDOORSND);
+            }
+            else if (areabyplayer[area1])
                 PlaySoundLocTile(OPENDOORSND,doorobjlist[door].tilex,doorobjlist[door].tiley);  // JAB
         }
     }
@@ -664,7 +710,7 @@ void DoorOpening (int door)
     //
     // slide the door by an adaptive amount
     //
-    position += tics<<10;
+    position += DOORMOVE;
     if (position >= 0xffff)
     {
         //
@@ -698,6 +744,12 @@ void DoorClosing (int door)
     tilex = doorobjlist[door].tilex;
     tiley = doorobjlist[door].tiley;
 
+    // The full Macintosh game looks for things and bodies too, the first one and the Super Nintendo do not look at all
+    if (MACFULL && Burger_InThisTile (tilex, tiley))
+    {
+        OpenDoor (door);
+        return;
+    }
     if ( ((int)(uintptr_t)actorat[tilex][tiley] != (door | 0x80))
         || (player->tilex == tilex && player->tiley == tiley) )
     {                       // something got inside the door
@@ -710,7 +762,7 @@ void DoorClosing (int door)
     //
     // slide the door by an adaptive amount
     //
-    position -= tics<<10;
+    position -= DOORMOVE;
     if (position <= 0)
     {
         //
@@ -813,6 +865,30 @@ int dirs[4][2]={{0,-1},{1,0},{0,1},{-1,0}};
 ===============
 */
 
+// The Macintosh and the Super Nintendo always move the wall two tiles, whatever is there. Often it goes into another
+// wall behind it, that one is still there afterwards. It takes 64/60 of a second for each tile.
+#define pwallhidden bstate.hiddenwall
+#define pwallbehind bstate.wallbehind
+
+static bool inthewayofpwall (int x, int y)
+{
+    if (BURGER)
+        return x < 1 || y < 1 || x >= MAPSIZE - 1 || y >= MAPSIZE - 1 || (tilemap[x][y] & 0x80);
+    return actorat[x][y] != NULL;
+}
+
+// Enemies that stood in the way are in the free tile again, or walk out of the wall.
+static void clearafterpwall (void)
+{
+    for (objtype *ob = player->next; ob; ob = ob->next)
+        if ((ob->flags & FL_SHOOTABLE) && !actorat[ob->tilex][ob->tiley])
+            actorat[ob->tilex][ob->tiley] = ob;
+    for (int x = 0; x < MAPSIZE; x++)
+        for (int y = 0; y < MAPSIZE; y++)
+            if (tilemap[x][y] && tilemap[x][y] < 64)
+                actorat[x][y] = (objtype *) (uintptr_t) tilemap[x][y];
+}
+
 void PushWall (int checkx, int checky, int dir)
 {
     int oldtile, dx, dy;
@@ -841,11 +917,13 @@ void PushWall (int checkx, int checky, int dir)
     dx = dirs[dir][0];
     dy = dirs[dir][1];
 
-    if (actorat[checkx+dx][checky+dy])
+    if (inthewayofpwall (checkx+dx, checky+dy))
     {
         SD_PlaySound (NOWAYSND);
         return;
     }
+    pwallhidden = tilemap[checkx+dx][checky+dy];
+    pwallbehind = 0;
     actorat[checkx+dx][checky+dy] = (objtype *)(uintptr_t) (tilemap[checkx+dx][checky+dy] = oldtile);
 
     gamestate.secretcount++;
@@ -860,7 +938,16 @@ void PushWall (int checkx, int checky, int dir)
     *(mapsegs[1]+(pwally<<mapshift)+pwallx) = 0;   // remove P tile info
     *(mapsegs[0]+(pwally<<mapshift)+pwallx) = *(mapsegs[0]+(player->tiley<<mapshift)+player->tilex); // set correct floorcode (BrotherTank's fix)
 
-    SD_PlaySound (PUSHWALLSND);
+    if (!SNESGAME)
+        SD_PlaySound (PUSHWALLSND);
+}
+
+static void endofpwall (void)
+{
+    if (!MACGAME)
+        return;
+    SD_StopBurgerSound (BS_PUSHWALL);
+    SD_PlaySound ((soundnames) (BURGERSOUND + BS_PUSHWALLEND));
 }
 
 
@@ -877,12 +964,23 @@ void MovePWalls (void)
 {
     int oldblock,oldtile;
 
+    if (BURGER)
+        clearafterpwall ();
     if (!pwallstate)
         return;
 
     oldblock = pwallstate/128;
 
-    pwallstate += (word)tics;
+    if (BURGER)
+    {
+        // The Super Nintendo starts the sound again with every step of it, 15 times in a second
+        if (SNESGAME && (pwallstate + 2 * tics) / 8 != (unsigned) pwallstate / 8)
+            Burger_SoundAt (BS_PUSHWALL, ((int32_t) pwallx << TILESHIFT) + TILEGLOBAL / 2,
+                            ((int32_t) pwally << TILESHIFT) + TILEGLOBAL / 2, 3);
+        pwallstate += (word) (2 * tics);
+    }
+    else
+        pwallstate += (word)tics;
 
     if (pwallstate/128 != oldblock)
     {
@@ -892,9 +990,16 @@ void MovePWalls (void)
         //
         // the tile can now be walked into
         //
-        tilemap[pwallx][pwally] = 0;
-        actorat[pwallx][pwally] = 0;
-        *(mapsegs[0]+(pwally<<mapshift)+pwallx) = player->areanumber+AREATILE;
+        if (BURGER)
+            Burger_BlockSight (pwallx, pwally);
+        if (BURGER && pwallstate >= 256 && pwallbehind)
+            tilemap[pwallx][pwally] = (byte) pwallbehind;       // it went through a wall here
+        else
+        {
+            tilemap[pwallx][pwally] = 0;
+            actorat[pwallx][pwally] = 0;
+            *(mapsegs[0]+(pwally<<mapshift)+pwallx) = player->areanumber+AREATILE;
+        }
 
         int dx=dirs[pwalldir][0], dy=dirs[pwalldir][1];
         //
@@ -906,7 +1011,8 @@ void MovePWalls (void)
             // the block has been pushed two tiles
             //
             pwallstate = 0;
-            tilemap[pwallx+dx][pwally+dy] = oldtile;
+            tilemap[pwallx+dx][pwally+dy] = BURGER && pwallhidden ? (byte) pwallhidden : oldtile;
+            endofpwall ();
             return;
         }
         else
@@ -920,13 +1026,23 @@ void MovePWalls (void)
             pwallx += dx;
             pwally += dy;
 
-            if (actorat[pwallx+dx][pwally+dy]
+            // A wall that it went through on the way is back
+            if (BURGER)
+                pwallbehind = pwallhidden;
+            if (BURGER && pwallhidden)
+            {
+                tilemap[pwallx][pwally] = (byte) pwallhidden;
+                actorat[pwallx][pwally] = (objtype *)(uintptr_t) pwallhidden;
+            }
+            if (inthewayofpwall (pwallx+dx, pwally+dy)
                 || (xl<=pwallx+dx && pwallx+dx<=xh && yl<=pwally+dy && pwally+dy<=yh))
             {
                 pwallstate = 0;
-                tilemap[pwallx][pwally] = oldtile;
+                tilemap[pwallx][pwally] = BURGER && pwallhidden ? (byte) pwallhidden : oldtile;
+                endofpwall ();
                 return;
             }
+            pwallhidden = tilemap[pwallx+dx][pwally+dy];
             actorat[pwallx+dx][pwally+dy] = (objtype *)(uintptr_t) (tilemap[pwallx+dx][pwally+dy] = oldtile);
             tilemap[pwallx+dx][pwally+dy] = 64;
         }

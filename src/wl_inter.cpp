@@ -1,6 +1,8 @@
 // WL_INTER.C
 
 #include "wl_def.h"
+#include "burger.h"
+#include "pc98.h"
 
 LRstruct LevelRatios[MAXLRPACK];
 int32_t lastBreathTime = 0;
@@ -176,15 +178,20 @@ Victory (void)
     if (bordercol != VIEWCOLOR)
         DrawStatusBorder (VIEWCOLOR);
 
-    Write (18, 2, STR_YOUWIN);
+    if (PC98)
+        Pc98_DrawPicture (JP_YOUWIN, 0, 0);
+    else
+    {
+        Write (18, 2, STR_YOUWIN);
 
-    Write (TIMEX, TIMEY - 2, STR_TOTALTIME);
+        Write (TIMEX, TIMEY - 2, STR_TOTALTIME);
 
-    Write (12, RATIOY - 2, "averages");
+        Write (12, RATIOY - 2, "averages");
 
-    Write (RATIOX + 8, RATIOY, STR_RATKILL);
-    Write (RATIOX + 4, RATIOY + 2, STR_RATSECRET);
-    Write (RATIOX, RATIOY + 4, STR_RATTREASURE);
+        Write (RATIOX + 8, RATIOY, STR_RATKILL);
+        Write (RATIOX + 4, RATIOY + 2, STR_RATSECRET);
+        Write (RATIOX, RATIOY + 4, STR_RATTREASURE);
+    }
 
     VWB_DrawPic (8, 4, L_BJWINSPIC);
 
@@ -281,6 +288,11 @@ Victory (void)
     if (!gamelayout->spear)
     {
         EndText ();
+    }
+    else if (gamelayout->sodbeta)
+    {
+        if (gamelayout->sodbeta == 1)
+            EndText ();             // the second one has no ending at all
     }
     else
     {
@@ -556,7 +568,11 @@ LevelCompleted (void)
         {2.5, "02:30"}, {0, "??:??"}, {3, "03:00"}, {0.5, "00:30"}
     };
     const times *const parTimes = gamelayout->spear ? spearpartimes : PROTO ? protopartimes : wolfpartimes;
-    const int partime = PROTO ? (gamestate.episode ? 10 : mapon) : gamestate.episode % 6 * 10 + mapon;
+    int partime = PROTO ? (gamestate.episode ? 10 : mapon) : gamestate.episode % 6 * 10 + mapon;
+
+    // The second trilogy did not have its own times yet
+    if (!PROTO && RULES <= 110 && partime >= 30 && parTimes[partime].time > 0)
+        partime = 0;
 
     if (PROTO && Proto_LevelCompleted ())
         return;
@@ -581,17 +597,26 @@ LevelCompleted (void)
 
     if (PROTO || (!gamelayout->spear ? mapon < 8 : (mapon != 4 && mapon != 9 && mapon != 15 && mapon < 17)))
     {
-        Write (14, 2, "floor\ncompleted");
+        if (PC98)
+        {
+            Pc98_DrawPicture (JP_LEVELEND, 0, 0);
+            VWB_DrawPic (0, 16, L_GUYPIC);
+            Write (34, 7, "0");
+        }
+        else
+        {
+            Write (14, 2, "floor\ncompleted");
 
-        Write (14, 7, STR_BONUS "     0");
-        Write (16, 10, STR_TIME);
-        Write (16, 12, STR_PAR);
+            Write (14, 7, STR_BONUS "     0");
+            Write (16, 10, STR_TIME);
+            Write (16, 12, STR_PAR);
 
-        Write (9, 14, STR_RAT2KILL);
-        Write (5, 16, STR_RAT2SECRET);
-        Write (1, 18, STR_RAT2TREASURE);
+            Write (9, 14, STR_RAT2KILL);
+            Write (5, 16, STR_RAT2SECRET);
+            Write (1, 18, STR_RAT2TREASURE);
 
-        Write (26, 2, intoa (gamestate.mapon + 1, sizeof(tempstr), tempstr));
+            Write (26, 2, intoa (gamestate.mapon + 1, sizeof(tempstr), tempstr));
+        }
 
         Write (26, 12, parTimes[partime].timestr);
 
@@ -934,6 +959,17 @@ PreloadUpdate (unsigned current, unsigned total)
 void
 PreloadGraphics (void)
 {
+    if (BURGER)
+    {
+        // The level comes at once on the Super Nintendo.
+        if (MACGAME)
+            Burger_GetPsyched ();
+        if (!screenfaded)
+            VW_FadeOut ();
+        DrawPlayBorder ();
+        VW_UpdateScreen ();
+        return;
+    }
     if (PROTO == PROTO_MAR12)
     {
         Proto_Preload ();
@@ -965,6 +1001,21 @@ PreloadGraphics (void)
 
 
 //==========================================================================
+
+// The high scores of the early versions have other columns and the floor without the episode.
+static bool earlyscores (void)
+{
+    return OLDMENUS && !BURGER && !PC98 && (RULES < 110 || (RULES == 110 && !gamelayout->upload));
+}
+
+// The left end of the names
+static int scorenames (void)
+{
+    return !OLDMENUS ? 16 : BURGER ? 44 : earlyscores () ? 60 : 4 * 8;
+}
+
+// The columns on the Macintosh and the Super Nintendo are not from the original, they are in the middle of the screen.
+enum { BURGERLEVEL = 184, BURGERSCORE = 276 };
 
 /*
 ==================
@@ -1027,7 +1078,12 @@ DrawHighScores (void)
         return;
     }
 
-    if (!gamelayout->spear)
+    // Apogee asked for the letters next to the best score when somebody called about it.
+    const bool wolf = OLDMENUS && !BURGER && !PC98;
+    const bool early = earlyscores ();
+    const bool code = (PC98 || (wolf && (RULES == 100 || ROTT || (!gamelayout->upload && !gamelayout->goodtimes)))) && HASPIC (C_CODEPIC);
+
+    if (OLDMENUS)
     {
         CA_CacheGrChunk (HIGHSCORESPIC);
         CA_CacheGrChunk (STARTFONT);
@@ -1044,9 +1100,14 @@ DrawHighScores (void)
         fontnumber = 0;
         if (gamelayout->gfxmap[C_NAMEPIC] != -1)
         {
-            VWB_DrawPic (4 * 8, 68, C_NAMEPIC);
-            VWB_DrawPic (20 * 8, 68, C_LEVELPIC);
-            VWB_DrawPic (28 * 8, 68, C_SCOREPIC);
+            VWB_DrawPic (BURGER ? scorenames () - 4 : scorenames (), BURGER ? 61 : 68, C_NAMEPIC);
+            VWB_DrawPic (BURGER ? BURGERLEVEL - 24 : early ? 176 : 20 * 8, BURGER ? 61 : 68, C_LEVELPIC);
+            VWB_DrawPic (BURGER ? BURGERSCORE - 44 : 28 * 8, BURGER ? 61 : 68, C_SCOREPIC);
+        }
+        if (code)
+        {
+            CA_CacheGrChunk (C_CODEPIC);
+            VWB_DrawPic (35 * 8, 68, C_CODEPIC);
         }
     }
     else
@@ -1063,9 +1124,9 @@ DrawHighScores (void)
         fontnumber = 1;
     }
 
-    if (!gamelayout->spear)
+    if (OLDMENUS)
     {
-        SETFONTCOLOR (15, 0x29);
+        SETFONTCOLOR (15, BORDCOLOR);
     }
     else
     {
@@ -1079,19 +1140,27 @@ DrawHighScores (void)
         //
         // name
         //
-        PrintX = !gamelayout->spear ? 4 * 8 : 16;
+        PrintX = scorenames ();
         US_Print (s->name);
 
         //
         // level
         //
         intoa (s->completed, sizeof(buffer), buffer);
-        if (!gamelayout->spear)
+        if (BURGER)
+        {
+            // The numbers of the status bar
+            const bepisode_t &episode = bdata.episodes[SDL_clamp ((int) s->episode, 0, (int) bdata.episodes.size () - 1)];
+            const bmapinfo_t &info = episode.maps[SDL_clamp ((int) s->completed - 1, 0, (int) episode.maps.size () - 1)];
+            snprintf (buffer, sizeof(buffer), "%d-%d", info.scenario, info.floor);
+        }
+        if (OLDMENUS)
         {
             for (str = buffer; *str; str++)
-                *str = *str + (129 - '0');  // Used fixed-width numbers (129...)
+                if (*str != '-')
+                    *str = *str + (129 - '0');  // Used fixed-width numbers (129...)
             USL_MeasureString (buffer, &w, &h);
-            PrintX = (22 * 8) - w;
+            PrintX = BURGER ? BURGERLEVEL - w / 2 : (early ? 24 * 8 : 22 * 8) - w;
         }
         else
         {
@@ -1099,7 +1168,7 @@ DrawHighScores (void)
             PrintX = 194 - w;
         }
 
-        if (!gamelayout->upload && !gamelayout->spear)
+        if (!gamelayout->upload && !gamelayout->spear && !BURGER && !early)
         {
             PrintX -= 6;
             intoa (s->episode + 1, sizeof(buffer1), buffer1);
@@ -1108,7 +1177,7 @@ DrawHighScores (void)
             US_Print ("/L");
         }
 
-        if (gamelayout->spear && s->completed == 21)
+        if (gamelayout->spear && s->completed == 21 && HASPIC (C_WONSPEARPIC))
         {
             VWB_DrawPic (PrintX + 8, PrintY - 1, C_WONSPEARPIC);
         }
@@ -1121,12 +1190,12 @@ DrawHighScores (void)
         // score
         //
         intoa (s->score, sizeof(buffer), buffer);
-        if (!gamelayout->spear)
+        if (OLDMENUS)
         {
             for (str = buffer; *str; str++)
                 *str = *str + (129 - '0');  // Used fixed-width numbers (129...)
             USL_MeasureString (buffer, &w, &h);
-            PrintX = (34 * 8) - 8 - w;
+            PrintX = (BURGER ? BURGERSCORE : (34 * 8) - 8) - w;
         }
         else
         {
@@ -1134,6 +1203,19 @@ DrawHighScores (void)
             PrintX = 292 - w;
         }
         US_Print (buffer);
+
+        if (code && !i)
+        {
+            const uint32_t score = (uint32_t) s->score;
+            char letters[5] = { 0 };
+
+            for (int j = 0; j < 4; j++)
+                letters[j] = (char) ('A' + ((score >> (28 - 8 * j) ^ score >> (24 - 8 * j)) & 15));
+            SETFONTCOLOR (0x49, BORDCOLOR);
+            PrintX = 35 * 8;
+            US_Print (letters);
+            SETFONTCOLOR (15, BORDCOLOR);
+        }
 
     }
 
@@ -1203,16 +1285,16 @@ CheckHighScore (int32_t score, word other)
             fontcolor = PROTO == PROTO_MAR12 ? 0 : 15;
             US_LineInput (PrintX, PrintY, Scores[n].name, 0, true, MaxHighName, 100);
         }
-        else if (!gamelayout->spear)
+        else if (OLDMENUS)
         {
-            PrintX = 4 * 8;
+            PrintX = scorenames ();
             backcolor = BORDCOLOR;
             fontcolor = 15;
             US_LineInput (PrintX, PrintY, Scores[n].name, 0, true, MaxHighName, 100);
         }
         else
         {
-            PrintX = 16;
+            PrintX = scorenames ();
             fontnumber = 1;
             VWB_Bar (PrintX - 2, PrintY - 2, 145, 15, 0x9c);
             VW_UpdateScreen ();

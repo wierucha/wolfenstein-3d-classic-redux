@@ -2,6 +2,7 @@
 
 #include "wl_def.h"
 #include "padglyph.h"
+#include "pc98.h"
 #include <sys/stat.h>
 
 /*
@@ -408,6 +409,7 @@ void HandleWord (void)
 
 // The buttons of the pad that the bottom plate was drawn for, 0 for the keyboard.
 static int platestate;
+static int firstpicture;               // the pages are pictures from this one on, 0 = text
 
 static int PlateState (void)
 {
@@ -420,12 +422,18 @@ static void DrawPlate (boolean shownumber)
     enum { ESCX = 75, ESCWIDTH = 16, ESCY = 184, ESCHEIGHT = 8, PLAINX = 72 };
 
     platestate = PlateState ();
-    VWB_DrawPic (8,176,H_BOTTOMINFOPIC);
+    if (firstpicture)
+    {
+        Pc98_DrawPicture (firstpicture + pagenum - 1, 0, 0);
+        shownumber = false;
+    }
+    else
+        VWB_DrawPic (8,176,H_BOTTOMINFOPIC);
 
     if (platestate && !PROTO)               // the early builds have no plate
     {
         for (int y = ESCY; y < ESCY + ESCHEIGHT; y++)
-            VWB_Bar (ESCX, y, ESCWIDTH, 1, VL_GetPixel (screenXofs + scaleFactor * PLAINX, scaleFactor * y));
+            VWB_Bar (ESCX, y, ESCWIDTH, 1, VL_GetPixel (screenXofs + scaleFactor * PLAINX, screenYofs + scaleFactor * y));
         PadGlyphDraw ((byte) PAD_B[0], false, ESCX + ESCWIDTH - 10, 183);
     }
 
@@ -464,6 +472,13 @@ void PageLayout (boolean shownumber)
 {
     int     i,oldfontcolor;
     char    ch;
+
+    if (firstpicture)
+    {
+        pagenum++;
+        DrawPlate (false);
+        return;
+    }
 
     oldfontcolor = fontcolor;
 
@@ -547,6 +562,8 @@ void PageLayout (boolean shownumber)
 void BackPage (void)
 {
     pagenum--;
+    if (firstpicture)
+        return;
     do
     {
         text--;
@@ -633,7 +650,8 @@ void ShowArticle (char *article)
     fontnumber = 0;
     CA_CacheGrChunk(STARTFONT);
     VWB_Bar (0,0,320,200,BACKCOLOR);
-    CacheLayoutGraphics ();
+    if (!firstpicture)
+        CacheLayoutGraphics ();
 
     newpage = true;
     firstpage = true;
@@ -731,10 +749,21 @@ void ShowArticle (char *article)
 }
 
 
+// The Japanese version has pictures instead of the texts.
+void ShowPictures (int first, int count)
+{
+    firstpicture = first;
+    pagenum = 0;
+    numpages = count;
+    ShowArticle (NULL);
+    firstpicture = 0;
+}
+
+
 //===========================================================================
 
 int     endextern = T_ENDART1;
-char endfilename[13] = "ENDART1.";
+char endfilename[16] = "ENDART1.";
 
 /*
 =================
@@ -770,7 +799,7 @@ static boolean ShowTextFile (const char *name)
 
 bool HaveHelpText (void)
 {
-    return !gamelayout->spear && !gamelayout->goodtimes && (PROTO || gamelayout->gfxmap[T_HELPART] != -1);
+    return PC98 || (!gamelayout->spear && !gamelayout->goodtimes && (PROTO || gamelayout->gfxmap[T_HELPART] != -1));
 }
 
 void HelpScreens (void)
@@ -780,6 +809,8 @@ void HelpScreens (void)
         if (!ShowTextFile ("helpart."))
             return;
     }
+    else if (PC98)
+        ShowPictures (JP_HELP, JP_HELPPAGES);
     else
     {
         CA_CacheGrChunk (T_HELPART);
@@ -805,13 +836,18 @@ void EndText (void)
 
     ClearMemory ();
 
-    artnum = endextern+gamestate.episode%6;
-    CA_CacheGrChunk (artnum);
-    text = (char *)grsegs[artnum];
+    if (PC98)
+        ShowPictures (JP_ENDINGS + gamestate.episode % 6 * 2, 2);
+    else
+    {
+        artnum = endextern+gamestate.episode%6;
+        CA_CacheGrChunk (artnum);
+        text = (char *)grsegs[artnum];
 
-    ShowArticle (text);
+        ShowArticle (text);
 
-    UNCACHEGRCHUNK(artnum);
+        UNCACHEGRCHUNK(artnum);
+    }
 
 
     VW_FadeOut();

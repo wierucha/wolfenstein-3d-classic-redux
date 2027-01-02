@@ -233,7 +233,7 @@ enum
 };
 
 // Data sets in order of priority, named by the extension of their files.
-static const char *const gamenames[] = { "wl6", "sod", "wl3", "wl1", "sdm" };
+static const char *const gamenames[] = { "wl6", "sod", "wl3", "wl1", "sdm", "mac", "snes" };
 
 typedef struct
 {
@@ -249,8 +249,12 @@ typedef struct
     const short *statemap, *stateinv, *sprinv;   // numbers of the former separate builds, used by savegames
     int numlegacystates, numphysprites;
     bool may92;                                  // prototype of May 14, 1992, set by FindGameLayout
+    int rules;                                   // DOS version, 140 = 1.4, set by FindGameLayout, see RULES in wl_def.h
     bool rott;                                   // Rise of the Triad prototype of September 1993
     int proto;                                   // builds of March and April 1992, see proto92.h
+    bool pc98;                                   // Japanese version, see pc98.h
+    int burger;                                  // 1 = Macintosh, 2 = Super Nintendo, see burger.h
+    int sodbeta;                                 // betas of Spear of Destiny, see sodbeta.cpp
 } gamelayout_t;
 
 extern const gamelayout_t gamelayouts[NUMLAYOUTS];

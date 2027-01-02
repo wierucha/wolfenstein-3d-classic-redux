@@ -21,7 +21,9 @@
 //
 
 #include "wl_def.h"
+#include "burger.h"
 #include "padglyph.h"
+#include "pc98.h"
 
 //	Global variables
 		word		PrintX,PrintY;
@@ -131,7 +133,7 @@ void
 US_Print(const char *sorg)
 {
 	char c;
-	char *sstart = strdup(sorg);
+	char *sstart = strdup(PC98 ? Pc98_Translate(sorg) : sorg);
 	char *s = sstart;
 	char *se;
 	word w,h;
@@ -259,7 +261,7 @@ void
 US_CPrint(const char *sorg)
 {
 	char	c;
-	char *sstart = strdup(sorg);
+	char *sstart = strdup(PC98 ? Pc98_Translate(sorg) : sorg);
 	char *s = sstart;
 	char *se;
 
@@ -492,7 +494,7 @@ static int padcol, padrow, padshift = 1;
 static void USL_CopyPadKeys (SDL_Surface *copy, bool restore)
 {
 	const int left = screenXofs + scaleFactor * (PADKEYS_X - PADKEYS_FRAME);
-	const int top = scaleFactor * (PADKEYS_Y - PADKEYS_FRAME);
+	const int top = screenYofs + scaleFactor * (PADKEYS_Y - PADKEYS_FRAME);
 
 	for (int i = 0; i < copy->h; i++)
 	{
@@ -511,7 +513,7 @@ static void USL_DrawPadKeys (const char *text = NULL)
 
 	CA_CacheGrChunk(STARTFONT);
 	CA_CacheGrChunk(STARTFONT + 1);
-	VWB_Bar(PADKEYS_X, PADKEYS_Y, PADKEYS_W, PADKEYS_H, TEXTCOLOR);
+	VWB_Bar(PADKEYS_X, PADKEYS_Y, PADKEYS_W, PADKEYS_H, BOXCOLOR);
 	DrawOutline(PADKEYS_X, PADKEYS_Y, PADKEYS_W, PADKEYS_H, 0, HIGHLIGHT);
 
 	fontnumber = 1;
@@ -519,7 +521,7 @@ static void USL_DrawPadKeys (const char *text = NULL)
 	{
 		word w, h;
 
-		SETFONTCOLOR(0, TEXTCOLOR);
+		SETFONTCOLOR(0, BOXCOLOR);
 		VW_MeasurePropString(text, &w, &h);
 		PrintX = PADKEYS_X + (PADKEYS_W - w) / 2;
 		PrintY = PADKEYS_Y + 3 + PADKEYS_CELLH / 2;
@@ -530,12 +532,13 @@ static void USL_DrawPadKeys (const char *text = NULL)
 		{
 			const char key[2] = { padkeys[padshift][row][col], 0 };
 			const bool selected = row == padrow && col == padcol;
+			const int square = MACGAME ? TEXTCOLOR : BKGDCOLOR;
 			const int x = PADKEYS_X + 4 + col * PADKEYS_CELLW, y = PADKEYS_Y + 3 + row * PADKEYS_CELLH;
 			word w, h;
 
 			if (selected)
-				VWB_Bar(x, y, PADKEYS_CELLW, PADKEYS_CELLH, BKGDCOLOR);
-			SETFONTCOLOR(selected ? HIGHLIGHT : 0, selected ? BKGDCOLOR : TEXTCOLOR);
+				VWB_Bar(x, y - (BURGER ? 1 : 0), PADKEYS_CELLW, PADKEYS_CELLH, square);
+			SETFONTCOLOR(selected ? (MACGAME ? BKGDCOLOR : HIGHLIGHT) : 0, selected ? square : BOXCOLOR);
 			VW_MeasurePropString(key, &w, &h);
 			PrintX = x + (PADKEYS_CELLW - w + 1) / 2;
 			PrintY = y;
@@ -550,7 +553,7 @@ static void USL_DrawPadKeys (const char *text = NULL)
 	int widths[lengthof(help)], space = PADKEYS_W - 12;
 
 	fontnumber = 0;
-	SETFONTCOLOR(0, TEXTCOLOR);
+	SETFONTCOLOR(0, BOXCOLOR);
 	for (size_t i = 0; i < lengthof(help); i++)
 	{
 		word w, h;
@@ -649,7 +652,7 @@ US_LineInput(int x,int y,char *buf,const char *def,boolean escok,
 
 	cursorvis = done = false;
 	lasttime = lastdirtime = lastdirmovetime = GetTimeCount();
-	lastbuttontime = lasttime + TickBase / 4;	// 250 ms => first button press accepted after 500 ms
+	lastbuttontime = lasttime + (longword) TickBase / 4;	// 250 ms => first button press accepted after 500 ms
 	int held = IN_JoyButtons();
 	SDL_Surface *under = NULL;			// not NULL = the letters for the pad are shown
 	unsigned erasetime = 0;
@@ -695,7 +698,7 @@ US_LineInput(int x,int y,char *buf,const char *def,boolean escok,
 
 			ci.dir = dir_None;
 			ci.button0 = ci.button1 = ci.button2 = false;
-			if (dir != lastdir || (curtime - lastdirtime > TickBase / 4 && curtime - lastdirmovetime > TickBase / 8))
+			if (dir != lastdir || (curtime - lastdirtime > (longword) TickBase / 4 && curtime - lastdirmovetime > (longword) TickBase / 8))
 			{
 				if (dir != lastdir)
 				{
@@ -709,12 +712,12 @@ US_LineInput(int x,int y,char *buf,const char *def,boolean escok,
 			if (pressed & (1 << 4))
 				padshift ^= 1;
 			if (pressed & (1 << 2))
-				erasetime = curtime + TickBase / 3;
+				erasetime = curtime + (longword) TickBase / 3;
 			if ((pressed & (1 << 2)) || ((now & (1 << 2)) && (int) (curtime - erasetime) > 0))
 			{
 				sc = sc_BackSpace;
 				if (!(pressed & (1 << 2)))
-					erasetime = curtime + TickBase / 10;
+					erasetime = curtime + (longword) TickBase / 10;
 			}
 			else if (pressed & (1 << 9))
 				sc = sc_Return;
@@ -728,7 +731,7 @@ US_LineInput(int x,int y,char *buf,const char *def,boolean escok,
 		}
 
 		// After each direction change accept the next change after 250 ms and then everz 125 ms
-		if((under == NULL || typing) && (ci.dir != lastdir || (curtime - lastdirtime > TickBase / 4 && curtime - lastdirmovetime > TickBase / 8)))
+		if((under == NULL || typing) && (ci.dir != lastdir || (curtime - lastdirtime > (longword) TickBase / 4 && curtime - lastdirmovetime > (longword) TickBase / 8)))
 		{
 			if(ci.dir != lastdir)
 			{
@@ -932,11 +935,11 @@ US_LineInput(int x,int y,char *buf,const char *def,boolean escok,
 		if (cursormoved)
 		{
 			cursorvis = false;
-			lasttime = curtime - TickBase;
+			lasttime = curtime - (longword) TickBase;
 
 			cursormoved = false;
 		}
-		if (curtime - lasttime > TickBase / 2)    // 500 ms
+		if (curtime - lasttime > (longword) TickBase / 2)    // 500 ms
 		{
 			lasttime = curtime;
 

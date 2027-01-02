@@ -6,6 +6,7 @@
 #include <limits.h>
 
 #include "wl_def.h"
+#include "burger.h"
 #include "port.h"
 
 #define MAPAREA     192         // size of the map on the screen, of 320x200
@@ -16,7 +17,7 @@
 #define TEXTW       112
 
 #define BLACK       0
-#define DARKGRAY    0x1c
+#define DARKGRAY    (BURGER ? 8 : 0x1c)
 #define WHITE       15
 #define YELLOW      14
 
@@ -68,6 +69,32 @@ void Map_Look (void)
 static boolean floorseen (int x, int y)
 {
     return seen[x][y] && !tilemap[x][y];
+}
+
+// A code of the Super Nintendo version: everything that can be reached
+void Map_ShowAll (void)
+{
+    static word next[MAPSIZE * MAPSIZE];
+    static byte done[MAPSIZE][MAPSIZE];
+    int count = 0;
+
+    memset (done, 0, sizeof(done));
+    done[player->tilex][player->tiley] = 1;
+    next[count++] = player->tilex * MAPSIZE + player->tiley;
+    for (int i = 0; i < count; i++)
+        for (int x = next[i] / MAPSIZE - 1; x <= next[i] / MAPSIZE + 1; x++)
+            for (int y = next[i] % MAPSIZE - 1; y <= next[i] % MAPSIZE + 1; y++)
+            {
+                if (x < 0 || y < 0 || x >= MAPSIZE || y >= MAPSIZE || done[x][y])
+                    continue;
+                const bool pushwall = *(mapsegs[1] + (y << mapshift) + x) == PUSHABLETILE;
+                if (tilemap[x][y] && !(tilemap[x][y] & 0x80) && !pushwall)
+                    continue;
+                if (!tilemap[x][y] || tilemap[x][y] & 0x80)
+                    seen[x][y] = 1;
+                done[x][y] = 1;
+                next[count++] = x * MAPSIZE + y;
+            }
 }
 
 // The map is at the end of saved games, those without one are still valid.
@@ -144,7 +171,7 @@ static int doorcolor (int door)
     switch (doorobjlist[door].lock)
     {
         case dr_lock1: return YELLOW;           // gold key
-        case dr_lock2: return 11;               // silver key
+        case dr_lock2: return 13;               // silver key
         default:       return 3;
     }
 }
@@ -158,6 +185,12 @@ static boolean nextto (int x, int y)
     return false;
 }
 
+// The easy game of the Super Nintendo version always shows the elevator
+static boolean showexit (int x, int y)
+{
+    return SNESGAME && !Snes_IsBeta () && gamestate.difficulty == gd_baby && Burger_Exit (x, y) == 1;
+}
+
 // Shows what is known as big as possible, a whole floor fits with 3 pixels for a tile.
 static void fitmap (void)
 {
@@ -165,7 +198,7 @@ static void fitmap (void)
 
     for (int x = 0; x < MAPSIZE; x++)
         for (int y = 0; y < MAPSIZE; y++)
-            if (floorseen (x, y))
+            if (floorseen (x, y) || showexit (x, y))
             {
                 x1 = SDL_min (x1, x - 1), x2 = SDL_max (x2, x + 1);
                 y1 = SDL_min (y1, y - 1), y2 = SDL_max (y2, y + 1);
@@ -206,10 +239,14 @@ static void drawtiles (void)
             }
             else if (tile & 0x80)
                 continue;
+            else if (tile && nextto (x, y) && macshowpush && MACGAME && *(mapsegs[1] + (y << mapshift) + x) == PUSHABLETILE)
+                plottile (x, y, 12);            // the original has the face of the player there
             else if (tile && nextto (x, y))
                 plottile (x, y, wallcolor (tile == 64 ? pwalltile : tile & 0x3f));
             else if (!tile && seen[x][y])
                 plottile (x, y, DARKGRAY);
+            else if (showexit (x, y))
+                plottile (x, y, wallcolor (tile & 0x3f));
         }
 }
 
@@ -281,9 +318,15 @@ static void drawmap (boolean padhints)
     WindowW = TEXTW;
     PrintY = 10;
     fontnumber = 1;
-    snprintf (text, sizeof(text), "Floor %d", gamestate.mapon + 1);
+    if (BURGER)
+    {
+        const bmapinfo_t &info = bdata.episodes[gamestate.episode].maps[gamestate.mapon];
+        snprintf (text, sizeof(text), "Floor %d-%d", info.scenario, info.floor);
+    }
+    else
+        snprintf (text, sizeof(text), "Floor %d", gamestate.mapon + 1);
     line (text, YELLOW);
-    fontnumber = 0;
+    fontnumber = SMALLFONT;
     PrintY = 32;
     if (port_counter)
     {
@@ -295,25 +338,164 @@ static void drawmap (boolean padhints)
     legend (2 + 8, "You");
     legend (3, "Door");
     legend (YELLOW, "Gold key door");
-    legend (11, "Silver key door");
+    legend (13, "Silver key door");
 
+    if (SNESGAME && !Snes_IsBeta ())
+    {
+        PrintY = 156;
+        line ("Password:", 7);
+        line (Snes_Password (), YELLOW);
+    }
     PrintY = 180;
-    line (padhints ? "Any button: back" : "Any key: back", 7);
+    line (padhints ? "\xe1 or \xec to close" : Map_Key () == sc_M ? "M or ESC to close" : "Tab or ESC to close", 7);
+}
+
+// Tab is only for players who use M for something else. In the prototypes of Rise of the Triad M is taken.
+int Map_Key (void)
+{
+    return ROTT || Controls_KeyUsed (sc_M) ? sc_Tab : sc_M;
+}
+
+// The prototype of Rise of the Triad has codes with Tab and another key, so the map opens after a short press of Tab alone.
+static boolean tabtyped (void)
+{
+    static boolean held, alone;
+    static Uint64 start;
+
+    if (Keyboard[sc_Tab])
+    {
+        if (!held)
+        {
+            held = alone = true;
+            start = SDL_GetTicks ();
+            LastScan = sc_Tab;
+        }
+        if (LastScan != sc_Tab)
+            alone = false;
+        return false;
+    }
+    const boolean typed = held && alone && SDL_GetTicks () - start < 500;
+    held = false;
+    return typed;
 }
 
 // The key of the map was pressed since the last call. Tab is also held for the debug keys.
 boolean Map_KeyPressed (void)
 {
     static boolean held;
-    const boolean pressed = Keyboard[sc_Tab] && !DebugOk;
-    const boolean open = port_map && pressed && !held && !demoplayback && !gamestate.victoryflag;
+    const boolean pressed = Keyboard[Map_Key ()] && !(DebugOk && Keyboard[sc_Tab]);
+    const boolean open = (ROTT ? tabtyped () : pressed && !held) && port_map && !demoplayback && !gamestate.victoryflag;
 
     held = pressed;
     return open;
 }
 
+// Codes that have the key of the map in them: M, L and I together, and Tab, G and F10 in Spear of Destiny
+static boolean keycode (void)
+{
+    return (Keyboard[sc_M] && Keyboard[sc_L] && Keyboard[sc_I] && !PROTO && !BURGER && !ROTT)
+        || (gamelayout->spear && Keyboard[sc_Tab] && Keyboard[sc_G]);
+}
+
+// On the keyboard only the key of the map and Esc close it
+static boolean closekey (boolean *held)
+{
+    const boolean down = Keyboard[Map_Key ()] || Keyboard[sc_Escape], pressed = down && !*held;
+
+    *held = down;
+    return pressed;
+}
+
+// The codes of the cartridge begin on the map. B and up also close it and up opens it again, so the rest of a code may
+// come while the game goes on, if the buttons are pressed quickly one after another. Returns true if one was finished.
+enum { CODE_A = 1 << 0, CODE_B = 1 << 1, CODE_R = 1 << 5 | 1 << 7, CODE_UP = 1 << 12 };
+
+static int code, swappedcode, codelength, codeheld;
+static Uint64 codetime;
+
+static boolean checkcode (boolean onmap)
+{
+    static const struct { int button, value; } values[] = { { CODE_A, 3 }, { CODE_B, 2 }, { CODE_UP, 1 }, { CODE_R, 0 } };
+    static const struct { ScanCode key; int button; } keys[] =
+    {
+        { sc_A, CODE_A }, { sc_S, CODE_B }, { sc_B, CODE_B }, { sc_R, CODE_R }, { sc_RShift, CODE_R }, { sc_UpArrow, CODE_UP }
+    };
+    int buttons = IN_JoyButtons ();
+
+    for (size_t i = 0; i < lengthof(keys); i++)
+        if (Keyboard[keys[i].key])
+            buttons |= keys[i].button;
+
+    const int pressed = buttons & ~codeheld;
+    codeheld = buttons;
+    if (codelength && SDL_GetTicks () - codetime > 1500)
+        codelength = 0;
+    if (!pressed || (!onmap && !codelength))
+        return false;
+
+    codetime = SDL_GetTicks ();
+    if (pressed & ~(CODE_A | CODE_B | CODE_R | CODE_UP))
+        codelength = 0;                         // a wrong one spoils the code
+    else if (Snes_IsBeta ())
+    {
+        if (pressed & (CODE_A | CODE_B))
+        {
+            code = (code << 1 | (pressed & CODE_B ? 1 : 0)) & 0xff, codelength++;
+            swappedcode = code ^ 0xff;
+        }
+    }
+    else
+        for (size_t i = 0; i < lengthof(values); i++)
+            if (pressed & values[i].button)
+            {
+                const int value = values[i].value;
+
+                code = (code << 2 | value) & 0xff, codelength++;
+                swappedcode = (swappedcode << 2 | (value >= 2 ? value ^ 1 : value)) & 0xff;
+            }
+
+    if (codelength < (Snes_IsBeta () ? 8 : 4))
+        return false;
+    // On the controller of the console A is on the right and B at the bottom, other ones have them the other way around.
+    // Both the letters and the places are right, no code is another one with the two swapped.
+    if (!(Snes_IsBeta () ? Snes_BetaMapCode (code) || Snes_BetaMapCode (swappedcode) : Snes_MapCode (code) || Snes_MapCode (swappedcode)))
+        return false;
+    codelength = 0;
+    return true;
+}
+
+void Map_CheckCode (void)
+{
+    if (SNESGAME && !demoplayback && !gamestate.victoryflag && checkcode (false))
+        Burger_DrawStatus ();
+}
+
+// On the controller only B and up on the directional pad close it
+static boolean closebutton (int *held)
+{
+    const int buttons = IN_JoyButtons () & (CODE_B | CODE_UP);
+    const int pressed = buttons & ~*held;
+    *held = buttons;
+    return pressed != 0;
+}
+
+// Forgets all keys but the ones of the codes and the one that opened the map
+static void keepkeys (void)
+{
+    static const ScanCode keys[] = { sc_M, sc_L, sc_I, sc_Tab, sc_G };
+    boolean down[lengthof(keys)];
+
+    for (size_t i = 0; i < lengthof(keys); i++)
+        down[i] = Keyboard[keys[i]] != 0;
+    IN_ClearKeysDown ();
+    for (size_t i = 0; i < lengthof(keys); i++)
+        Keyboard[keys[i]] = down[i];
+}
+
 void Map_Show (void)
 {
+    const boolean codes = SNESGAME;
+    int held = ~0;
     boolean padhints = IN_PadActive ();
     int blink = -1;
 
@@ -324,8 +506,8 @@ void Map_Show (void)
     drawmap (padhints);
 
     // The button that opened the map has to be released first.
-    boolean released = false;
-    IN_ClearKeysDown ();
+    boolean keyheld = true, code = false;
+    keepkeys ();
     while (1)
     {
         const int phase = SDL_GetTicks () / 300 % 2;
@@ -343,22 +525,27 @@ void Map_Show (void)
             drawplayer (phase ? 2 + 8 : 2);
             VW_UpdateScreen ();
         }
-        if (!IN_JoyButtons ())
-            released = true;
-        else if (released)
+        code = keycode ();
+        // MCCALL of the Macintosh begins with the key of the map
+        if (code || closekey (&keyheld) || (MACGAME && Mac_CheckCheats ()))
             break;
-        if (LastScan != sc_None || IN_MouseButtons ())
+        if ((codes && checkcode (true)) | closebutton (&held))
             break;
         VL_Delay (5);
     }
 
     // Do not shoot or open the menu with the same press.
-    while (IN_JoyButtons () || IN_MouseButtons ())
+    while (!code && (IN_JoyButtons () || IN_MouseButtons () || Keyboard[Map_Key ()] || Keyboard[sc_Escape]))
     {
         IN_ProcessEvents ();
+        if (codes)
+            checkcode (true);
         VL_Delay (5);
     }
-    IN_ClearKeysDown ();
+    if (code)
+        keepkeys ();
+    else
+        IN_ClearKeysDown ();
     if (viewsize != 21)
         DrawPlayScreen ();
     SETFONTCOLOR (0, 15);
@@ -367,17 +554,19 @@ void Map_Show (void)
 
 static char notice[40];
 static Uint64 noticestart;
+static boolean noticecheat;             // in the letters of the cartridge
 
 // Shows a line in the corner of the view for a moment
-void Notice (const char *text)
+void Notice (const char *text, boolean cheat)
 {
+    noticecheat = cheat;
     snprintf (notice, sizeof(notice), "%s", text);
     noticestart = 0;
 }
 
 static void drawcorner (const char *text, int line)
 {
-    const int x = (viewscreenx - (int) screenXofs) / (int) scaleFactor + 3, y = viewscreeny / (int) scaleFactor + 2 + line * 10;
+    const int x = (viewscreenx - (int) screenXofs) / (int) scaleFactor + 3, y = (viewscreeny - (int) screenYofs) / (int) scaleFactor + 2 + line * 10;
 
     CA_CacheGrChunk (STARTFONT);
     fontnumber = 0;
@@ -400,10 +589,12 @@ void DrawCounter (void)
     {
         if (!noticestart)
             noticestart = SDL_GetTicks ();
-        if (SDL_GetTicks () - noticestart < 1500)
-            drawcorner (notice, port_counter && !counterhidden);
-        else
+        if (SDL_GetTicks () - noticestart >= 1500)
             notice[0] = '\0';
+        else if (noticecheat)
+            Burger_DrawMessage (notice);
+        else
+            drawcorner (notice, port_counter && !counterhidden);
     }
     if (!port_counter || counterhidden)
         return;

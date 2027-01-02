@@ -1,8 +1,18 @@
 // ID_VL.C
 
 #include <string.h>
+
+#ifdef _WIN32
+    #define WIN32_LEAN_AND_MEAN
+    #define NOMINMAX
+    #include <windows.h>
+#endif
+
 #include "wl_def.h"
 #include "port.h"
+#include "burger.h"
+#include "pc98.h"
+#include "id_ca.h"
 
 // Uncomment the following line, if you get destination out of bounds
 // assertion errors and want to ignore them during debugging
@@ -18,7 +28,12 @@ int screenBits = -1;      // use "best" color depth according to libSDL
 
 SDL_Window *window;
 SDL_Renderer *renderer;
-static SDL_Texture *texture;
+static SDL_Texture *texture;        // with true colors, for the fizzle effect
+static SDL_Texture *indexed;        // with the numbers of the colors, NULL if the renderer cannot do that
+static SDL_Palette *indexedpal;
+static SDL_Texture *current;        // the one with the last picture
+static SDL_Surface *lastpicture;    // the same picture as in indexed, until it is needed in screen
+static boolean behind;              // screen is older than lastpicture
 static boolean shown;               // the texture has the picture of the last flip
 static Uint64 lastpresent;
 
@@ -33,6 +48,7 @@ unsigned curPitch;
 
 unsigned scaleFactor;
 unsigned screenXofs;
+unsigned screenYofs;
 boolean customsize = false;     // --res or --resf was used
 
 boolean	 screenfaded;
@@ -68,13 +84,28 @@ CASSERT(lengthof(sodpal) == 256)
 =======================
 */
 
+static void savedisplay (void);
+
+static void DestroyIndexed (void)
+{
+	SDL_DestroyTexture(indexed);
+	SDL_DestroyPalette(indexedpal);
+	SDL_DestroySurface(lastpicture);
+	indexed = current = NULL;
+	indexedpal = NULL;
+	lastpicture = NULL;
+	behind = false;
+}
+
 void	VL_Shutdown (void)
 {
+	savedisplay();
 	SDL_DestroySurface(screenBuffer);
 	SDL_DestroySurface(screen);
 	screenBuffer = screen = curSurface = NULL;
 
 	shown = false;
+	DestroyIndexed();
 	SDL_DestroyTexture(texture);
 	SDL_DestroyRenderer(renderer);
 	SDL_DestroyWindow(window);
@@ -92,6 +123,39 @@ void	VL_Shutdown (void)
 =======================
 */
 
+// The screen the game started on
+static SDL_DisplayID firstdisplay;
+
+// The screen of the window. Before there is one, the screen where the game was closed if it is still connected.
+static SDL_DisplayID currentdisplay (void)
+{
+    if (window)
+        return SDL_GetDisplayForWindow(window);
+
+    SDL_DisplayID found = SDL_GetPrimaryDisplay();
+    SDL_DisplayID *const displays = SDL_GetDisplays(NULL);
+    for (int i = 0; displays && displays[i]; i++)
+    {
+        SDL_Rect bounds;
+        if (SDL_GetDisplayBounds(displays[i], &bounds) && bounds.x == port_screenx && bounds.y == port_screeny)
+            found = displays[i];
+    }
+    SDL_free(displays);
+    return found;
+}
+
+// A game that was not moved keeps the old choice, as that screen may only be unplugged.
+static void savedisplay (void)
+{
+    const SDL_DisplayID display = window ? currentdisplay() : 0;
+    SDL_Rect bounds;
+
+    if (!display || display == firstdisplay || !SDL_GetDisplayBounds(display, &bounds))
+        return;
+    Port_SaveSetting("screenx", port_screenx = bounds.x);
+    Port_SaveSetting("screeny", port_screeny = bounds.y);
+}
+
 // Creates the window and the renderer, or renames the window if it exists already.
 void VL_CreateWindow (const char *title)
 {
@@ -104,9 +168,17 @@ void VL_CreateWindow (const char *title)
     int width, height;
 
     VL_GetWindowedSize(&width, &height);
-    window = SDL_CreateWindow(title, width, height,
-                              SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_RESIZABLE |
-                              (fullscreen ? SDL_WINDOW_FULLSCREEN : 0));
+    firstdisplay = currentdisplay();
+    const SDL_PropertiesID props = SDL_CreateProperties();
+    SDL_SetStringProperty(props, SDL_PROP_WINDOW_CREATE_TITLE_STRING, title);
+    SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_X_NUMBER, SDL_WINDOWPOS_CENTERED_DISPLAY(firstdisplay));
+    SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_Y_NUMBER, SDL_WINDOWPOS_CENTERED_DISPLAY(firstdisplay));
+    SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_WIDTH_NUMBER, width);
+    SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_HEIGHT_NUMBER, height);
+    SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_FLAGS_NUMBER, SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_RESIZABLE |
+                          (fullscreen ? SDL_WINDOW_FULLSCREEN : 0));
+    window = SDL_CreateWindowWithProperties(props);
+    SDL_DestroyProperties(props);
     if (window)
         renderer = SDL_CreateRenderer(window, NULL);
     if (window && !renderer)
@@ -116,9 +188,44 @@ void VL_CreateWindow (const char *title)
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, title, SDL_GetError(), NULL);
         exit(1);
     }
+
+    // Some renderers need another kind of window, and the new one may forget its screen.
+    SDL_SyncWindow(window);
+    if (SDL_GetDisplayForWindow(window) != firstdisplay)
+    {
+        SDL_SetWindowFullscreen(window, false);
+        SDL_SyncWindow(window);
+        SDL_SetWindowPosition(window, SDL_WINDOWPOS_CENTERED_DISPLAY(firstdisplay), SDL_WINDOWPOS_CENTERED_DISPLAY(firstdisplay));
+        SDL_SyncWindow(window);
+        SDL_SetWindowFullscreen(window, fullscreen);
+    }
     SDL_SetRenderVSync(renderer, 1);
     SDL_SetWindowMinimumSize(window, 320, 240);
     printf("Renderer: %s\n", SDL_GetRendererName(renderer));
+}
+
+// The graphics card puts the colors in, so the processor only has to send a quarter of the data.
+static void CreateIndexed (void)
+{
+    const SDL_PixelFormat *formats = (const SDL_PixelFormat *) SDL_GetPointerProperty(SDL_GetRendererProperties(renderer),
+        SDL_PROP_RENDERER_TEXTURE_FORMATS_POINTER, NULL);
+
+    while (formats && *formats != SDL_PIXELFORMAT_UNKNOWN && *formats != SDL_PIXELFORMAT_INDEX8)
+        formats++;
+    if (!formats || *formats == SDL_PIXELFORMAT_UNKNOWN)
+        return;
+
+    indexed = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_INDEX8, SDL_TEXTUREACCESS_STREAMING, screenWidth, screenHeight);
+    indexedpal = SDL_CreatePalette(256);
+    lastpicture = SDL_CreateSurface(screenWidth, screenHeight, SDL_PIXELFORMAT_INDEX8);
+    if (!indexed || !indexedpal || !lastpicture || !SDL_SetTexturePalette(indexed, indexedpal)
+        || !SDL_SetSurfacePalette(lastpicture, indexedpal))
+    {
+        DestroyIndexed();
+        return;
+    }
+    SDL_SetTextureBlendMode(indexed, SDL_BLENDMODE_NONE);
+    SDL_SetTextureScaleMode(indexed, SDL_SCALEMODE_PIXELART);
 }
 
 // Creates the frame buffers for the current screenWidth and screenHeight.
@@ -150,6 +257,7 @@ static void CreateBuffers (void)
     // Sharp pixels of even size at any window size.
     SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_PIXELART);
     screenBits = SDL_BITSPERPIXEL(pixel_format);
+    CreateIndexed();
     SDL_FillSurfaceRect(screen, NULL, 0);
     SDL_FillSurfaceRect(screenBuffer, NULL, 0);
 
@@ -160,8 +268,10 @@ static void CreateBuffers (void)
     curPitch = bufferPitch;
 
     scaleFactor = screenWidth/320;
-    if(screenHeight/200 < scaleFactor) scaleFactor = screenHeight/200;
+    const unsigned lines = MACGAME && !customsize ? 240 : 200;
+    if(screenHeight/lines < scaleFactor) scaleFactor = screenHeight/lines;
     screenXofs = customsize ? 0 : (screenWidth - 320 * scaleFactor) / 2;
+    screenYofs = customsize ? 0 : (screenHeight - 200 * scaleFactor) / 2;
 
     pixelangle = (short *) malloc(screenWidth * sizeof(short));
     CHECKMALLOCRESULT(pixelangle);
@@ -176,10 +286,16 @@ void VL_PickSize (int newscale)
     screenHeight = 200 * newscale;
     aspect = true;
     customsize = false;
+    if (MACGAME)
+    {
+        // It had square pixels, this is the shape of its largest window with 640x480
+        screenHeight = 240 * newscale;
+        aspect = false;
+    }
 
     if (port_widescreen)
     {
-        const SDL_DisplayID display = window ? SDL_GetDisplayForWindow(window) : SDL_GetPrimaryDisplay();
+        const SDL_DisplayID display = currentdisplay();
         const SDL_DisplayMode *const mode = SDL_GetDesktopDisplayMode(display);
         const double ratio = mode && mode->h ? (double) mode->w / mode->h : 16.0 / 9.0;
 
@@ -199,22 +315,48 @@ void VL_OpenScreen (const char *title)
     CreateBuffers();
 }
 
+// The icon of the window, the numbers are from dist/wolf3dport.rc. The first one is the icon of the program itself.
+void VL_SetIcon (int number)
+{
+#ifdef _WIN32
+    HWND const handle = (HWND) SDL_GetPointerProperty(SDL_GetWindowProperties(window), SDL_PROP_WINDOW_WIN32_HWND_POINTER, NULL);
+    HINSTANCE const program = GetModuleHandle(NULL);
+
+    if (handle == NULL || number < 2)
+        return;
+    for (int i = 0; i < 2; i++)
+    {
+        const int size = GetSystemMetrics(i ? SM_CXICON : SM_CXSMICON);
+        const HANDLE icon = LoadImage(program, MAKEINTRESOURCE(number), IMAGE_ICON, size, size, LR_SHARED);
+
+        if (icon != NULL)
+            SendMessage(handle, WM_SETICON, i ? ICON_BIG : ICON_SMALL, (LPARAM) icon);
+    }
+#else
+    (void) number;
+#endif
+}
+
 void	VL_SetVGAPlaneMode (void)
 {
     memcpy (gamepal, gamelayout->spear ? sodpal : wolfpal, sizeof(gamepal));
     memcpy (curpal, gamepal, sizeof(curpal));
 
-    // The second icon is the one for Spear of Destiny, see dist/wolf3dport.rc
-    if (gamelayout->spear)
-        SDL_SetHint(SDL_HINT_WINDOWS_INTRESOURCE_ICON, "2");
+    // The beta of May 30, 1992 is the finished game with other names of the files
+    char *const maps = DataFilePath("gamemaps.", gamelayout->ext);
+    const bool beta = PROTO || gamelayout->may92 || gamelayout->sodbeta
+        || (!BURGER && !PC98 && !ROTT && !gamelayout->spear && strcmp(gamelayout->ext, "wl1") && !SDL_GetPathInfo(maps, NULL));
+    free(maps);
+
     VL_OpenScreen(gamelayout->spear ? "Spear of Destiny Classic Redux" : PROJECT_NAME);
+    VL_SetIcon(MACGAME ? 3 : SNESGAME ? 4 : PC98 ? 5 : ROTT ? 7 : beta ? 6 : gamelayout->spear ? 2 : 1);
 }
 
 // In window mode the resolution changes the detail, not the size of the window.
 void VL_GetWindowedSize (int *width, int *height)
 {
     SDL_Rect usable;
-    const SDL_DisplayID display = window ? SDL_GetDisplayForWindow(window) : SDL_GetPrimaryDisplay();
+    const SDL_DisplayID display = currentdisplay();
 
     // The shape of the picture with 3/4 of the height of the desktop
     const double ratio = aspect ? screenWidth / (screenHeight * 1.2) : (double) screenWidth / screenHeight;
@@ -231,6 +373,7 @@ void VL_ChangeResolution (int newscale)
     VL_PickSize(newscale);
 
     shown = false;
+    DestroyIndexed();
     SDL_DestroyTexture(texture);
     SDL_DestroySurface(screen);
     SDL_DestroySurface(screenBuffer);
@@ -342,7 +485,7 @@ static void Present (void)
 {
     SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
     SDL_RenderClear(renderer);
-    SDL_RenderTexture(renderer, texture, NULL, NULL);
+    SDL_RenderTexture(renderer, current, NULL, NULL);
     SDL_RenderPresent(renderer);
     lastpresent = SDL_GetTicks();
 }
@@ -350,6 +493,41 @@ static void Present (void)
 void VL_Flip()
 {
     SDL_UpdateTexture(texture, NULL, screen->pixels, screen->pitch);
+    current = texture;
+    shown = true;
+    Present();
+}
+
+// Brings screen up to date, with the colors that the last picture had
+void VL_UpdateScreenSurface (void)
+{
+    if (behind)
+        SDL_BlitSurface(lastpicture, NULL, screen, NULL);
+    behind = false;
+}
+
+// Shows screenBuffer with its palette
+void VL_FlipBuffer (void)
+{
+    if (!indexed)
+    {
+        SDL_BlitSurface(screenBuffer, NULL, screen, NULL);
+        VL_Flip();
+        return;
+    }
+
+    SDL_Color colors[256];
+    memcpy(colors, SDL_GetSurfacePalette(screenBuffer)->colors, sizeof(colors));
+    for (int i = 0; i < 256; i++)
+        colors[i].a = 255;
+    if (memcmp(colors, indexedpal->colors, sizeof(colors)))
+        SDL_SetPaletteColors(indexedpal, colors, 0, 256);
+
+    for (unsigned y = 0; y < screenHeight; y++)
+        memcpy((byte *) lastpicture->pixels + y * lastpicture->pitch, (byte *) screenBuffer->pixels + y * bufferPitch, screenWidth);
+    behind = true;
+    SDL_UpdateTexture(indexed, NULL, screenBuffer->pixels, bufferPitch);
+    current = indexed;
     shown = true;
     Present();
 }
@@ -401,8 +579,7 @@ void VL_SetPalette (SDL_Color *palette, bool forceupdate)
 
     if(forceupdate)
     {
-        SDL_BlitSurface(curSurface, NULL, screen, NULL);
-        VL_Flip();
+        VL_FlipBuffer();
     }
 }
 

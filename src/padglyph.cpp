@@ -3,6 +3,7 @@
 // Button prompts for Xbox and PlayStation pads and the Steam Deck, drawn as pixel art that fits the original graphics.
 
 #include "wl_def.h"
+#include "burger.h"
 #include "padglyph.h"
 
 static const SDL_Color white = { 255, 255, 255, 255 }, black = { 0, 0, 0, 255 };
@@ -179,7 +180,11 @@ bool PadGlyphPixel (byte ch, bool big, int x, int y, SDL_Color *color)
         ink = letterpixel(name[0], big, x - left, y - 2)
            || letterpixel(name[1], big, x - left - w - 1, y - 2);
     }
-    *color = ink ? black : light;
+    // The menus of the Macintosh are white.
+    if (MACGAME)
+        *color = ink ? white : dark;
+    else
+        *color = ink ? black : light;
     return true;
 }
 
@@ -252,6 +257,11 @@ static bool isword (char c)
 
 // Adds the answers to a question that does not name them. "Press Y to quit" names a keyboard key, on the pad
 // A confirms and its Y button does something else.
+const char *PadAnswers (bool pad)
+{
+    return pad ? "\n" PAD_A " Yes   " PAD_B " No" : "\n[Y] Yes   [N] No";
+}
+
 void PadPrompt (const char *in, char *out, size_t size, bool pad)
 {
     char *const start = out, *const end = out + size - 1;
@@ -272,6 +282,14 @@ void PadPrompt (const char *in, char *out, size_t size, bool pad)
                     out = end;
                 s += 4;
             }
+            else if (pad && s[1] == '.' && s[2] == '.')
+            {
+                // "press N...please?" would look too tight next to a round button
+                for (; s[1] == '.' && out < end; s++)
+                    *out++ = '.';
+                if (isword(s[1]) && out < end)
+                    *out++ = ' ';
+            }
         }
         else
             *out++ = *s;
@@ -279,5 +297,5 @@ void PadPrompt (const char *in, char *out, size_t size, bool pad)
     *out = '\0';
 
     if (!found)
-        snprintf(out, start + size - out, "%s", pad ? "\n" PAD_A " Yes   " PAD_B " No" : "\n[Y] Yes   [N] No");
+        snprintf(out, start + size - out, "%s", PadAnswers(pad));
 }

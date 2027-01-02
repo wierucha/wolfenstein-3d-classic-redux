@@ -115,6 +115,7 @@ void Mission_Switch (int number)
 
     mission = number;
     strcpy(extension, extensions[number - 1]);
+    CheckDamage(extension, graphext, false);
 
     SD_UnloadDigi();
     PM_Shutdown();

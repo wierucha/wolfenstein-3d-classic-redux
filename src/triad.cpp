@@ -1034,6 +1034,7 @@ static void readcontrols (void)
 {
     enum { WALK = 5000, RUN = 15000 };
     const bool strafe = Keyboard[sc_Alt], run = Keyboard[sc_Space] || Keyboard[sc_LShift] || Keyboard[sc_RShift];
+    const bool modern = port_moderncontrols != 0;
     const int force = run ? RUN : WALK;
     int mousex, mousey;
 
@@ -1053,13 +1054,19 @@ static void readcontrols (void)
         else
             triadangle -= turnspeed;
     }
-    if (Keyboard[sc_UpArrow])
+    if (Keyboard[sc_UpArrow] || (modern && Keyboard[sc_W]))
         thrust(triadangle, force, 1);
-    if (Keyboard[sc_DownArrow])
+    if (Keyboard[sc_DownArrow] || (modern && Keyboard[sc_S]))
         thrust(triadangle + 180, force, 1);
+    if (modern && Keyboard[sc_A])
+        thrust(triadangle + 90, force, 1);
+    if (modern && Keyboard[sc_D])
+        thrust(triadangle - 90, force, 1);
 
     GetRelativeMouseState(&mousex, &mousey);
-    triadangle -= mousex * 0.12f;
+    if (IN_SteamDeck())
+        mousex = IN_TouchpadMouse(mousex);
+    triadangle -= mousex * 0.12f + IN_TouchpadTurn();
 
     float movex, movey, turnx;
     IN_GetPadSticks(&movex, &movey, &turnx);

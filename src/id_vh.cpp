@@ -1,5 +1,7 @@
 #include "wl_def.h"
 #include "padglyph.h"
+#include "pc98.h"
+#include "burger.h"
 
 
 pictabletype	*pictable;
@@ -14,6 +16,14 @@ int	    fontnumber;
 int footerstate = -1;		// -1 = no bottom line on the screen, 0 = keys, 1 = pad
 int footeractions;			// more actions than move, select and back, 0 = none
 
+// The font of the current texts. SMALLFONT is the one of the texts that the original does not have.
+fontstruct *VW_Font (void)
+{
+	if (pc98fonts[fontnumber])
+		return pc98fonts[fontnumber];
+	return (fontstruct *) grsegs[STARTFONT + (fontnumber == SMALLFONT ? 0 : fontnumber)];
+}
+
 void VWB_DrawPropString(const char* string)
 {
 	fontstruct  *font;
@@ -26,10 +36,10 @@ void VWB_DrawPropString(const char* string)
 	byte *vbuf = VL_LockSurface(curSurface);
 	if(vbuf == NULL) return;
 
-	void *p = grsegs[STARTFONT+fontnumber];
-	font = (fontstruct *) p;
+	font = VW_Font();
 	height = font->height;
-	dest = vbuf + scaleFactor * (py * curPitch + px) + screenXofs;
+	// The corner of the view can be left of the first column and above the first line
+	dest = vbuf + ((int) scaleFactor * (short) py + (int) screenYofs) * (ptrdiff_t) curPitch + (int) scaleFactor * px + (int) screenXofs;
 
 	while ((ch = (byte)*string++)!=0)
 	{
@@ -48,6 +58,21 @@ void VWB_DrawPropString(const char* string)
 							       PadGlyphIndex(color), scaleFactor);
 			px += glyphwidth;
 			dest += scaleFactor * glyphwidth;
+			continue;
+		}
+
+		if (ch == LABELMARK && *string)
+		{
+			const byte label = (byte)*string++;
+
+			width = Pc98_LabelWidth(label);
+			for (int gy = 0; gy < height; gy++)
+				for (int gx = 0; gx < width; gx++)
+					if (Pc98_LabelPixel(label, gx, gy))
+						for(sy=0; sy<scaleFactor; sy++)
+							memset(dest + (scaleFactor*gy+sy)*curPitch + scaleFactor*gx, fontcolor, scaleFactor);
+			px += width;
+			dest += scaleFactor * width;
 			continue;
 		}
 
@@ -126,6 +151,8 @@ void VWL_MeasureString (const char *string, word *width, word *height, fontstruc
 	{
 		if (IsPadGlyph(*string))
 			*width += PadGlyphWidth((byte)*string, font->height > 10);
+		else if (*string == LABELMARK && string[1])
+			*width += Pc98_LabelWidth((byte)*++string);
 		else
 			*width += font->width[*((byte *)string)];	// proportional width
 	}
@@ -133,8 +160,7 @@ void VWL_MeasureString (const char *string, word *width, word *height, fontstruc
 
 void VW_MeasurePropString (const char *string, word *width, word *height)
 {
-	void *p = grsegs[STARTFONT+fontnumber];
-	VWL_MeasureString(string,width,height,(fontstruct *)p);
+	VWL_MeasureString(string,width,height,VW_Font());
 }
 
 /*
@@ -147,8 +173,7 @@ void VW_MeasurePropString (const char *string, word *width, word *height)
 
 void VH_UpdateScreen()
 {
-	SDL_BlitSurface(screenBuffer, NULL, screen, NULL);
-	VL_Flip();
+	VL_FlipBuffer();
 }
 
 
@@ -195,10 +220,14 @@ static void DrawFooterButton (byte glyph, int x, int y)
 			VWB_Bar(x + j % PADMINI_SIZE, y + j / PADMINI_SIZE, 1, 1, PadGlyphIndex(color));
 }
 
+// The original has it four pixels to the right of the middle.
+#define FOOTERLEFT (BURGER ? 106 : 112)
+
 // The screens with the saved games need a longer plaque. It is made from the one of the picture.
 static void DrawFooterActions (void)
 {
-	enum { LEFT = 113, TOP = 192, WIDTH = 103, HEIGHT = 7, MORE = 94, START = (320 - WIDTH - MORE) / 2 };
+	enum { TOP = 192, WIDTH = 103, HEIGHT = 7, MORE = 94, START = (320 - WIDTH - MORE) / 2 };
+	const int left = FOOTERLEFT + 1;
 	static const struct { byte glyph; const char *key, *word; } actions[2][2] =
 	{
 		{ { GLYPH_FIRST + 2, "DEL", "DELETE" }, { GLYPH_FIRST + 3, "R", "RENAME" } },
@@ -208,7 +237,7 @@ static void DrawFooterActions (void)
 
 	for (int j = 0; j < HEIGHT; j++)
 		for (int i = 0; i < WIDTH; i++)
-			source[j][i] = VL_GetPixel(screenXofs + scaleFactor * (LEFT + i), scaleFactor * (TOP + j));
+			source[j][i] = VL_GetPixel(screenXofs + scaleFactor * (left + i), screenYofs + scaleFactor * (TOP + j));
 
 	for (int j = 0; j < HEIGHT; j++)
 		for (int i = 0; i < WIDTH + MORE; i++)
@@ -216,8 +245,8 @@ static void DrawFooterActions (void)
 
 	for (int j = 0; j < 5; j++)
 	{
-		words[j] = source[1 + j][126 - LEFT];		// the first line of the M
-		keys[j] = HIGHLIGHT;
+		words[j] = source[1 + j][126 - 113];		// the first line of the M
+		keys[j] = BURGER ? WHITE : HIGHLIGHT;
 	}
 
 	int x = START + WIDTH + 2;
@@ -245,6 +274,8 @@ void VWB_DrawPic (int x, int y, int chunknum)
 
 	width = pictable[picnum].width;
 	height = pictable[picnum].height;
+	if (BURGER && (chunknum == C_MOUSELBACKPIC || height >= 48))
+		x = chunknum == C_MOUSELBACKPIC ? FOOTERLEFT : (320 - width) / 2;
 
 	VL_MemToScreen (grsegs[chunknum],width,height,x,y);
 
@@ -260,8 +291,8 @@ void VWB_DrawPic (int x, int y, int chunknum)
 			};
 
 			// The tips of the arrow are in the frame, cover them with the pixels beside them.
-			VWB_Bar(x + 8, y + 8, 1, 1, VL_GetPixel(screenXofs + scaleFactor * (x + 7), scaleFactor * (y + 8)));
-			VWB_Bar(x + 8, y + 14, 1, 1, VL_GetPixel(screenXofs + scaleFactor * (x + 7), scaleFactor * (y + 14)));
+			VWB_Bar(x + 8, y + 8, 1, 1, VL_GetPixel(screenXofs + scaleFactor * (x + 7), screenYofs + scaleFactor * (y + 8)));
+			VWB_Bar(x + 8, y + 14, 1, 1, VL_GetPixel(screenXofs + scaleFactor * (x + 7), screenYofs + scaleFactor * (y + 14)));
 
 			for (size_t i = 0; i < lengthof(icons); i++)
 			{
@@ -277,16 +308,17 @@ void VWB_DrawPic (int x, int y, int chunknum)
 // Draws the bottom line again. The picture has empty lines at the top that would cover the menu window.
 void VWB_DrawFooter (void)
 {
-	enum { LEFT = 112, TOP = 184, WIDTH = 104, HEIGHT = 7 };
+	enum { TOP = 184, WIDTH = 104, HEIGHT = 7 };
+	const int left = FOOTERLEFT;
 	byte above[HEIGHT][WIDTH];
 
 	for (int j = 0; j < HEIGHT; j++)
 		for (int i = 0; i < WIDTH; i++)
-			above[j][i] = VL_GetPixel(screenXofs + scaleFactor * (LEFT + i), scaleFactor * (TOP + j));
-	VWB_DrawPic(LEFT, TOP, C_MOUSELBACKPIC);
+			above[j][i] = VL_GetPixel(screenXofs + scaleFactor * (left + i), screenYofs + scaleFactor * (TOP + j));
+	VWB_DrawPic(112, TOP, C_MOUSELBACKPIC);
 	for (int j = 0; j < HEIGHT; j++)
 		for (int i = 0; i < WIDTH; i++)
-			VWB_Bar(LEFT + i, TOP + j, 1, 1, above[j][i]);
+			VWB_Bar(left + i, TOP + j, 1, 1, above[j][i]);
 }
 
 // Redraws the bottom line of the current menu if the player switched between pad and keyboard.
@@ -318,7 +350,7 @@ void VWB_Bar (int x, int y, int width, int height, int color)
 
 void VWB_Plot (int x, int y, int color)
 {
-    if(scaleFactor == 1 && !screenXofs)
+    if(scaleFactor == 1 && !screenXofs && !screenYofs)
         VW_Plot(x,y,color);
     else
         VW_Bar(x, y, 1, 1, color);
@@ -326,7 +358,7 @@ void VWB_Plot (int x, int y, int color)
 
 void VWB_Hlin (int x1, int x2, int y, int color)
 {
-    if(scaleFactor == 1 && !screenXofs)
+    if(scaleFactor == 1 && !screenXofs && !screenYofs)
     	VW_Hlin(x1,x2,y,color);
     else
         VW_Bar(x1, y, x2-x1+1, 1, color);
@@ -334,7 +366,7 @@ void VWB_Hlin (int x1, int x2, int y, int color)
 
 void VWB_Vlin (int y1, int y2, int x, int color)
 {
-    if(scaleFactor == 1 && !screenXofs)
+    if(scaleFactor == 1 && !screenXofs && !screenYofs)
 		VW_Vlin(y1,y2,x,color);
     else
         VW_Bar(x, y1, 1, y2-y1+1, color);
@@ -521,6 +553,7 @@ boolean FizzleFade (SDL_Surface *source, int x1, int y1,
     int32_t  rndval = 0, lastrndval;
     int      first = 1;
 
+    VL_UpdateScreenSurface();
     lastrndval = 0;
     pixperframe = width * height / frames;
 

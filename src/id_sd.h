@@ -8,7 +8,7 @@
 #ifndef __ID_SD__
 #define __ID_SD__
 
-#define TickBase        70      // 70Hz per tick - used as a base for timer 0
+extern int TickBase;             // 70Hz per tick, the Macintosh and Super Nintendo games count 60
 
 typedef enum
 {
@@ -119,13 +119,13 @@ extern  SMMode          MusicMode;
 extern  int             DigiMap[];
 extern  int             DigiChannel[];
 
-#define GetTimeCount()  (((Uint32)SDL_GetTicks()*7)/100)
+#define GetTimeCount()  ((Uint32)(SDL_GetTicks()*TickBase/1000))
 
 void VL_Delay (int ms);
 
 inline void Delay(int wolfticks)
 {
-    if(wolfticks>0) VL_Delay(wolfticks * 100 / 7);
+    if(wolfticks>0) VL_Delay(wolfticks * 1000 / TickBase);
 }
 
 // Function prototypes
@@ -144,6 +144,7 @@ extern  void    SD_ContinueMusic(int chunk, int startoffs);
 extern  void    SD_MusicOn(void),
                 SD_FadeOutMusic(void);
 extern  int     SD_MusicOff(void);
+extern  boolean SD_SongPlaying(int chunk);      // only for the Macintosh and the Super Nintendo
 
 extern  boolean SD_MusicPlaying(void);
 extern  boolean SD_SetSoundMode(SDMode mode);
@@ -152,6 +153,7 @@ extern  word    SD_SoundPlaying(void);
 
 extern  void    SD_SetDigiDevice(SDSMode);
 extern  void	SD_PrepareSound(int which);
+extern  void	SD_ReplaceSound(int which);
 extern  int     SD_PlayDigitized(word which,int leftpos,int rightpos);
 extern  void    SD_StopDigitized(void);
 

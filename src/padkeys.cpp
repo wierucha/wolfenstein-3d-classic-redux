@@ -12,6 +12,7 @@
 // A direction that was given to something else in the control menu is left alone.
 
 #include "wl_def.h"
+#include "burger.h"
 #include "port.h"
 
 enum { PADBIT_Y = 1 << 3, PADBIT_UP = 1 << 12, PADBIT_RIGHT = 1 << 13, PADBIT_DOWN = 1 << 14, PADBIT_LEFT = 1 << 15 };

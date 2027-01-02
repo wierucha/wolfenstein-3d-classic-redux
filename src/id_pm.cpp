@@ -1,4 +1,5 @@
 #include "wl_def.h"
+#include "burger.h"
 
 int ChunksInFile;
 int PMSpriteStart;
@@ -16,6 +17,19 @@ uint8_t **PMPages;
 
 void PM_Startup()
 {
+    if (BURGER)
+    {
+        // Only the walls are here, the missing ones are black
+        static std::vector<byte> none (128 * 128);
+
+        PMPages = (uint8_t **) malloc((lengthof(bdata.walls) + 1) * sizeof(uint8_t *));
+        CHECKMALLOCRESULT(PMPages);
+        for (size_t i = 0; i <= lengthof(bdata.walls); i++)
+            PMPages[i] = i < lengthof(bdata.walls) && !bdata.walls[i].empty() ? &bdata.walls[i][0] : &none[0];
+        ChunksInFile = PMSpriteStart = PMSoundStart = lengthof(bdata.walls);
+        return;
+    }
+
     char *const fname = DataFilePath("vswap.", extension);
 
     FILE *file = fopen(fname,"rb");

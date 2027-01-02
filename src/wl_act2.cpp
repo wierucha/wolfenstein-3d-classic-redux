@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <math.h>
 #include "wl_def.h"
+#include "pc98.h"
 
 /*
 =============================================================================
@@ -315,6 +316,16 @@ void T_Projectile (objtype *ob)
 ===============
 */
 
+// Before version 1.1 the difficulty does not change them
+static short hitpointsof (enemy_t which)
+{
+    if (RULES > 100 || which < en_boss)
+        return starthitpoints[gamestate.difficulty][which];
+    if (which == en_mutant)
+        return PROTO ? 1 : 75;              // the tables of the prototypes have no value for them yet
+    return PROTO == PROTO_MAR14 ? 1000 : PROTO == PROTO_APR13 ? 500 : PROTO == PROTO_APR16 ? 750 : 850;
+}
+
 void SpawnStand (enemy_t which, int tilex, int tiley, int dir)
 {
     word *map;
@@ -377,9 +388,7 @@ void SpawnStand (enemy_t which, int tilex, int tiley, int dir)
     }
 
     newobj->obclass = (classtype)(guardobj + (int)which);
-    newobj->hitpoints = starthitpoints[gamestate.difficulty][which];
-    if (PROTO == PROTO_APR16 && which == en_mutant)
-        newobj->hitpoints = 1;              // the table has no value for them yet
+    newobj->hitpoints = hitpointsof (which);
     newobj->dir = (dirtype)(dir * 2);
     newobj->flags |= FL_SHOOTABLE;
 }
@@ -548,7 +557,7 @@ void SpawnPatrol (enemy_t which, int tilex, int tiley, int dir)
 
 void A_DeathScream (objtype *ob)
 {
-    if (PROTO)
+    if (RULES <= 100)
     {
         static const int screams[4] = { DEATHSCREAM1SND, DEATHSCREAM1SND, DEATHSCREAM2SND, DEATHSCREAM3SND };
 
@@ -556,7 +565,9 @@ void A_DeathScream (objtype *ob)
             PlaySoundLocActor(DOGDEATHSND,ob);
         else if (ob->obclass == bossobj)
         {
-            if (!PROTOMARCH)
+            if (!PROTO)
+                PlaySoundLocActor(MUTTISND,ob);
+            else if (!PROTOMARCH)
                 SD_PlaySound(MUTTISND);
         }
         else
@@ -564,8 +575,9 @@ void A_DeathScream (objtype *ob)
         return;
     }
 
-    if (!gamelayout->upload && (gamelayout->spear ? (mapon==18 || mapon==19) : mapon==9)
-        && !gamelayout->may92 && !US_RndT())
+    // On every floor in the prototype of May 14
+    if (!gamelayout->upload && (gamelayout->spear ? (mapon==18 || mapon==19) : mapon==9 || gamelayout->may92)
+        && !US_RndT())
     {
         switch(ob->obclass)
         {
@@ -2545,11 +2557,13 @@ void    A_StartDeathCam (objtype *ob)
     VH_UpdateScreen();
 
     gamestate.victoryflag = true;
-    unsigned fadeheight = viewsize != 21 ? screenHeight-scaleFactor*STATUSLINES : screenHeight;
+    unsigned fadeheight = viewsize != 21 ? screenHeight-StatusHeight() : screenHeight;
     VL_BarScaledCoord (0, 0, screenWidth, fadeheight, bordercol);
     FizzleFade(screenBuffer, 0, 0, screenWidth, fadeheight, 70, false);
 
-    if (bordercol != VIEWCOLOR)
+    if (PC98)
+        Pc98_DrawPicture (JP_SEEAGAIN, 0, 0);
+    else if (bordercol != VIEWCOLOR)
     {
         CA_CacheGrChunk (STARTFONT+1);
         fontnumber = 1;

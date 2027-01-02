@@ -32,7 +32,6 @@ int DebugKeys (void);
 
 // from WL_DRAW.C
 
-void ScalePost();
 void SimpleScaleShape (int xcenter, int shapenum, unsigned height);
 
 /*
@@ -335,7 +334,7 @@ int DebugKeys (void)
         CenterWindow (12,3);
         US_PrintCentered ("Free items!");
         VW_UpdateScreen();
-        GivePoints (100000);
+        GivePoints (RULES < 140 ? 1000 : 100000);
         HealSelf (99);
         if (gamestate.bestweapon<wp_chaingun)
             GiveWeapon (gamestate.bestweapon+1);

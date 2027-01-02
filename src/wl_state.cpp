@@ -1,6 +1,7 @@
 // WL_STATE.C
 
 #include "wl_def.h"
+#include "burger.h"
 
 /*
 =============================================================================
@@ -81,7 +82,7 @@ void SpawnNewObj (unsigned tilex, unsigned tiley, statetype *state)
 {
     GetNewActor ();
     newobj->state = state;
-    if (EARLYDEMO)
+    if (RULES < 140 && DEMOCOND_ORIG)
         newobj->ticcount = Proto_Random (state->tictime) + 1;
     else if (state->tictime)
         newobj->ticcount = DEMOCHOOSE_ORIG_SDL(
@@ -177,6 +178,12 @@ void NewState (objtype *ob, statetype *state)
                 return true;                            \
             }
 
+// In the full Macintosh game the enemies have no keys
+static bool islocked (int door)
+{
+    return doorobjlist[door].lock >= dr_lock1 && doorobjlist[door].lock <= dr_lock4;
+}
+
 #define CHECKSIDE(x,y)                                  \
 {                                                       \
     temp=(uintptr_t)actorat[x][y];                      \
@@ -186,6 +193,8 @@ void NewState (objtype *ob, statetype *state)
             return false;                               \
         if (temp<256)                                   \
         {                                               \
+            if (MACFULL && islocked (temp & 63))        \
+                return false;                           \
             DOORCHECK                                   \
         }                                               \
         else if (((objtype *)temp)->flags&FL_SHOOTABLE) \
@@ -198,6 +207,7 @@ boolean TryWalk (objtype *ob)
 {
     int       doornum = -1;
     uintptr_t temp;
+    const int oldtilex = ob->tilex, oldtiley = ob->tiley;
 
     if (ob->obclass == inertobj)
     {
@@ -249,7 +259,7 @@ boolean TryWalk (objtype *ob)
         {
             case north:
                 if (ob->obclass == dogobj || (ob->obclass == fakeobj && !gamelayout->may92)
-                    || ob->obclass == ghostobj || ob->obclass == spectreobj)
+                    || (ob->obclass == ghostobj && !MACGAME) || ob->obclass == spectreobj)
                 {
                     CHECKDIAG(ob->tilex,ob->tiley-1);
                 }
@@ -270,7 +280,7 @@ boolean TryWalk (objtype *ob)
 
             case east:
                 if (ob->obclass == dogobj || (ob->obclass == fakeobj && !gamelayout->may92)
-                    || ob->obclass == ghostobj || ob->obclass == spectreobj)
+                    || (ob->obclass == ghostobj && !MACGAME) || ob->obclass == spectreobj)
                 {
                     CHECKDIAG(ob->tilex+1,ob->tiley);
                 }
@@ -291,7 +301,7 @@ boolean TryWalk (objtype *ob)
 
             case south:
                 if (ob->obclass == dogobj || (ob->obclass == fakeobj && !gamelayout->may92)
-                    || ob->obclass == ghostobj || ob->obclass == spectreobj)
+                    || (ob->obclass == ghostobj && !MACGAME) || ob->obclass == spectreobj)
                 {
                     CHECKDIAG(ob->tilex,ob->tiley+1);
                 }
@@ -312,7 +322,7 @@ boolean TryWalk (objtype *ob)
 
             case west:
                 if (ob->obclass == dogobj || (ob->obclass == fakeobj && !gamelayout->may92)
-                    || ob->obclass == ghostobj || ob->obclass == spectreobj)
+                    || (ob->obclass == ghostobj && !MACGAME) || ob->obclass == spectreobj)
                 {
                     CHECKDIAG(ob->tilex-1,ob->tiley);
                 }
@@ -344,6 +354,16 @@ boolean TryWalk (objtype *ob)
         OpenDoor(doornum);
         ob->distance = -doornum-1;
         return true;
+    }
+
+    // On the Macintosh nobody goes to a place that the player stands on.
+    if (MACGAME && AreaByPlayer (ob->areanumber)
+        && abs (((int32_t) ob->tilex << TILESHIFT) + TILEGLOBAL / 2 - player->x) < BURGERACTORDIST
+        && abs (((int32_t) ob->tiley << TILESHIFT) + TILEGLOBAL / 2 - player->y) < BURGERACTORDIST)
+    {
+        ob->tilex = (word) oldtilex;
+        ob->tiley = (word) oldtiley;
+        return false;
     }
 
     ob->areanumber =
@@ -405,8 +425,8 @@ void SelectDodgeDir (objtype *ob)
     else
         turnaround=opposite[ob->dir];
 
-    deltax = player->tilex - ob->tilex;
-    deltay = player->tiley - ob->tiley;
+    deltax = BURGER ? player->x - ob->x : player->tilex - ob->tilex;
+    deltay = BURGER ? player->y - ob->y : player->tiley - ob->tiley;
 
     //
     // arange 5 direction choices in order of preference
@@ -452,7 +472,7 @@ void SelectDodgeDir (objtype *ob)
         dirtry[4] = tdir;
     }
 
-    if (US_RndT() < 128)
+    if (BURGER ? US_RndT() & 1 : US_RndT() < 128)
     {
         tdir = dirtry[1];
         dirtry[1] = dirtry[2];
@@ -512,8 +532,8 @@ void SelectChaseDir (objtype *ob)
     olddir=ob->dir;
     turnaround=opposite[olddir];
 
-    deltax=player->tilex - ob->tilex;
-    deltay=player->tiley - ob->tiley;
+    deltax = BURGER ? player->x - ob->x : player->tilex - ob->tilex;
+    deltay = BURGER ? player->y - ob->y : player->tiley - ob->tiley;
 
     d[1]=nodir;
     d[2]=nodir;
@@ -563,7 +583,7 @@ void SelectChaseDir (objtype *ob)
             return;
     }
 
-    if (US_RndT()>128)      /*randomly determine direction of search*/
+    if (BURGER ? US_RndT()&1 : US_RndT()>128)      /*randomly determine direction of search*/
     {
         for (tdir=north; tdir<=west; tdir=(dirtype)(tdir+1))
         {
@@ -733,17 +753,19 @@ void MoveObj (objtype *ob, int32_t move)
     //
     if (AreaByPlayer (ob->areanumber))
     {
+        const int32_t mindist = BURGER ? BURGERACTORDIST - 1 : MINACTORDIST;
+
         deltax = ob->x - player->x;
-        if (deltax < -MINACTORDIST || deltax > MINACTORDIST)
+        if (deltax < -mindist || deltax > mindist)
             goto moveok;
         deltay = ob->y - player->y;
-        if (deltay < -MINACTORDIST || deltay > MINACTORDIST)
+        if (deltay < -mindist || deltay > mindist)
             goto moveok;
 
-        if (ob->hidden)          // move closer until he meets CheckLine
+        if (ob->hidden && !BURGER)          // move closer until he meets CheckLine
             goto moveok;
 
-        if (ob->obclass == ghostobj || ob->obclass == spectreobj)
+        if ((ob->obclass == ghostobj && !MACGAME) || ob->obclass == spectreobj)
             TakeDamage (tics*2,ob);
 
         //
@@ -982,8 +1004,15 @@ void KillActor (objtype *ob)
 
     gamestate.killcount++;
     ob->flags &= ~FL_SHOOTABLE;
-    if (EARLYDEMO)
+    if (RULES < 110)
         return;                     // the dead stay in the way
+    if (gamelayout->sodbeta)
+    {
+        // They mark their tile again
+        if (!(ob->flags & FL_NONMARK))
+            actorat[ob->tilex][ob->tiley] = NULL;
+        return;
+    }
     actorat[ob->tilex][ob->tiley] = NULL;
     ob->flags |= FL_NONMARK;
 }
@@ -1005,6 +1034,13 @@ void KillActor (objtype *ob)
 
 void DamageActor (objtype *ob, unsigned damage)
 {
+    if (BURGER)
+    {
+        Burger_DamageActor (ob, (int) damage);
+        return;
+    }
+    const bool onepain = RULES < 140 && !gamelayout->spear;     // the second picture is only used since the betas of Spear
+
     madenoise = true;
 
     //
@@ -1025,28 +1061,28 @@ void DamageActor (objtype *ob, unsigned damage)
         switch (ob->obclass)                // dogs only have one hit point
         {
             case guardobj:
-                if (ob->hitpoints&1)
+                if (ob->hitpoints&1 || onepain)
                     NewState (ob,&states[s_grdpain]);
                 else
                     NewState (ob,&states[s_grdpain1]);
                 break;
 
             case officerobj:
-                if (ob->hitpoints&1)
+                if (ob->hitpoints&1 || onepain)
                     NewState (ob,&states[s_ofcpain]);
                 else
                     NewState (ob,&states[s_ofcpain1]);
                 break;
 
             case mutantobj:
-                if (ob->hitpoints&1)
+                if (ob->hitpoints&1 || onepain)
                     NewState (ob,&states[s_mutpain]);
                 else
                     NewState (ob,&states[s_mutpain1]);
                 break;
 
             case ssobj:
-                if (ob->hitpoints&1)
+                if (ob->hitpoints&1 || onepain)
                     NewState (ob,&states[s_sspain]);
                 else
                     NewState (ob,&states[s_sspain1]);
@@ -1077,7 +1113,7 @@ void DamageActor (objtype *ob, unsigned damage)
 =====================
 */
 
-// The first version, for the demos of the early builds. It is less exact.
+// The first version, up to 1.0 and the prototype of May 14. It is less exact.
 static boolean EarlyCheckLine (objtype *ob)
 {
     const int x1 = ob->x >> UNSIGNEDSHIFT, y1 = ob->y >> UNSIGNEDSHIFT;
@@ -1095,7 +1131,10 @@ static boolean EarlyCheckLine (objtype *ob)
         const int *const a = forward ? from : to, *const b = forward ? to : from;
         int start = forward ? fromtile[axis] : totile[axis], end = forward ? totile[axis] : fromtile[axis];
         const int partial = 256 - (a[axis] & 0xff);
-        const short step = (short) ((int32_t) (b[other] - a[other]) * 256 / (word) (b[axis] - a[axis]));
+        int32_t wide = (int32_t) (b[other] - a[other]) * 256 / SDL_max ((word) (b[axis] - a[axis]), 1);
+        if (RULES == 105)
+            wide = SDL_clamp (wide, -0x7fff, 0x7fff);
+        const short step = (short) wide;
         word frac = (word) (a[other] + ((step * partial) >> 8));
 
         if (step < 0 && !PROTOMARCH)
@@ -1108,7 +1147,8 @@ static boolean EarlyCheckLine (objtype *ob)
             const int j = frac >> 8;
 
             frac += step;
-            const unsigned value = axis ? tilemap[j][i] : tilemap[i][j];
+            const int place = (axis ? j * MAPSIZE + i : i * MAPSIZE + j) & (MAPSIZE * MAPSIZE - 1);
+            const unsigned value = tilemap[place / MAPSIZE][place % MAPSIZE];
             if (!value)
                 continue;
             if (value < 128)
@@ -1122,7 +1162,7 @@ static boolean EarlyCheckLine (objtype *ob)
 
 boolean CheckLine (objtype *ob)
 {
-    if (EARLYDEMO)
+    if (RULES < 110)
         return EarlyCheckLine (ob);
 
     int         x1,y1,xt1,yt1,x2,y2,xt2,yt2;
@@ -1548,7 +1588,7 @@ boolean SightPlayer (objtype *ob)
                 ob->temp2 = 1+US_RndT()/4;
                 break;
             case officerobj:
-                ob->temp2 = 2;
+                ob->temp2 = PROTO && PROTO < PROTO_APR16 ? 1+US_RndT()/5 : 2;
                 break;
             case mutantobj:
                 ob->temp2 = 1+US_RndT()/6;

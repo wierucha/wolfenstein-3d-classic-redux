@@ -1,6 +1,9 @@
 // WL_DRAW.C
 
+#include <algorithm>
+#include <vector>
 #include "wl_def.h"
+#include "burger.h"
 #include "port.h"
 #include "smooth.h"
 #include <math.h>
@@ -100,6 +103,21 @@ word horizwall[MAXWALLTILES],vertwall[MAXWALLTILES];
 ============================================================================
 */
 
+// Place and size of a sprite in the Macintosh and Super Nintendo games. The console draws it as large as if it were a
+// quarter of a tile closer, so nobody stands with an arm in the wall.
+static void project (fixed ahead, fixed side, short *place, short *height)
+{
+    const fixed closest = 62 << 8;
+
+    if (SNESGAME ? ahead < 0 : ahead < closest)
+    {
+        *height = 0;
+        return;
+    }
+    *place = (short) SDL_clamp (centerx + (int64_t) side * scale / SDL_max (ahead, closest), -30000, 30000);
+    *height = (short) (heightnumerator / (SDL_max (SNESGAME ? ahead - 0x4000 : ahead, closest) >> 8));
+}
+
 /*
 ========================
 =
@@ -155,13 +173,23 @@ void TransformActor (objtype *ob)
     ob->transx = nx;
     ob->transy = ny;
 
+    if (BURGER)
+    {
+        short place, height;
+
+        project (nx + ACTORSIZE, ny, &place, &height);
+        ob->viewx = (word) place;
+        ob->viewheight = (word) height;
+        return;
+    }
+
     if (nx<MINDIST)                 // too close, don't overflow the divide
     {
         ob->viewheight = 0;
         return;
     }
 
-    ob->viewx = (word)(centerx + ny*scale/nx);
+    ob->viewx = (word)(centerx + (int32_t) ((int64_t) ny*scale/nx));
 
 //
 // calculate height (heightnumerator/(nx>>8))
@@ -220,7 +248,9 @@ boolean TransformTile (int tx, int ty, short *dispx, short *dispheight)
 //
 // calculate height / perspective ratio
 //
-    if (nx<MINDIST)                 // too close, don't overflow the divide
+    if (BURGER)
+        project (nx + 0x2000, ny, dispx, dispheight);
+    else if (nx<MINDIST)            // too close, don't overflow the divide
     {
         *dispheight = 0;
         // The original does not pick up what is this close, its demos depend on that.
@@ -229,7 +259,7 @@ boolean TransformTile (int tx, int ty, short *dispx, short *dispheight)
     }
     else
     {
-        *dispx = (short)(centerx + ny*scale/nx);
+        *dispx = (short)(centerx + (int32_t) ((int64_t) ny*scale/nx));
         *dispheight = (short)(heightnumerator/(nx>>8));
     }
 
@@ -256,9 +286,11 @@ boolean TransformTile (int tx, int ty, short *dispx, short *dispheight)
 
 int CalcHeight()
 {
+    const fixed mindist = BURGER ? 62 << 8 : MINDIST;
+
     fixed z = FixedMul(xintercept - viewx, viewcos)
         - FixedMul(yintercept - viewy, viewsin);
-    if(z < MINDIST) z = MINDIST;
+    if(z < mindist) z = mindist;
     int height = heightnumerator / (z >> 8);
     if(height < min_wallheight) min_wallheight = height;
     return height;
@@ -278,60 +310,199 @@ byte *postsource;
 int postx;
 int postwidth;
 
-void ScalePost()
+// The walls are only collected at first. At a high resolution many columns next to each other look the same, they are
+// one post then. Two processor cores draw the posts: a helper begins on the left while the walls on the right are still
+// looked for, then both take the next part of the view as soon as they are done with one.
+struct post_t
 {
-    int ywcount, yoffs, yw, yd, yendoffs;
-    byte col;
+    const byte *source;
+    int height, x, width;
+};
 
+#define WALLPARTS 16
 
-    ywcount = yd = wallheight[postx] >> 3;
-    if(yd <= 0) yd = 100;
+static std::vector<post_t> posts;               // never more than the view has columns, so they stay where they are
+static size_t firstpost[WALLPARTS + 1];         // of every part of the view
+static SDL_AtomicInt readyparts, nextpart, partsdone;
+static byte ceilingcolor, floorcolor;
 
-    yoffs = (viewheight / 2 - ywcount) * vbufPitch;
-    if(yoffs < 0) yoffs = 0;
-    yoffs += postx;
+static void DrawPost (const post_t &post)
+{
+    int ywcount = post.height, yd = post.height;
+    const int width = post.width;
 
-    yendoffs = viewheight / 2 + ywcount - 1;
-    yw=TEXTURESIZE-1;
+    if (yd <= 0) yd = 100;
 
-    while(yendoffs >= viewheight)
+    const int top = SDL_max (viewheight / 2 - ywcount, 0);
+    int y = viewheight / 2 + ywcount - 1, yw = TEXTURESIZE - 1;
+
+    while (y >= viewheight)
     {
         ywcount -= TEXTURESIZE/2;
-        while(ywcount <= 0)
+        while (ywcount <= 0)
         {
             ywcount += yd;
             yw--;
         }
-        yendoffs--;
+        y--;
     }
-    if(yw < 0) return;
+    if (yw < 0)
+        return;
 
-    col = postsource[yw];
-    yendoffs = yendoffs * vbufPitch + postx;
-    while(yoffs <= yendoffs)
+    byte *dest = vbuf + y * (int) vbufPitch + post.x;
+    for (; y >= top; y--, dest -= vbufPitch)
     {
-        vbuf[yendoffs] = col;
+        const byte col = post.source[yw];
+
+        for (int i = 0; i < width; i++)
+            dest[i] = col;
         ywcount -= TEXTURESIZE/2;
-        if(ywcount <= 0)
+        while (ywcount <= 0)
         {
-            do
-            {
-                ywcount += yd;
-                yw--;
-            }
-            while(ywcount <= 0);
-            if(yw < 0) break;
-            col = postsource[yw];
+            ywcount += yd;
+            yw--;
         }
-        yendoffs -= vbufPitch;
+        if (yw < 0)
+            break;
     }
 }
 
-void GlobalScalePost(byte *vidbuf, unsigned pitch)
+void ScalePost()
 {
-    vbuf = vidbuf;
-    vbufPitch = pitch;
-    ScalePost();
+    const int height = wallheight[postx] >> 3;
+
+    if (!posts.empty ())
+    {
+        post_t &last = posts.back ();
+
+        if (postsource == last.source && height == last.height && postx == last.x + last.width)
+        {
+            last.width++;
+            return;
+        }
+    }
+
+    // The parts on the left of this one are complete
+    int ready = SDL_GetAtomicInt (&readyparts);
+    if (ready < WALLPARTS && postx >= viewwidth * (ready + 1) / WALLPARTS)
+    {
+        while (ready < WALLPARTS && postx >= viewwidth * (ready + 1) / WALLPARTS)
+            firstpost[++ready] = posts.size ();
+        SDL_SetAtomicInt (&readyparts, ready);
+    }
+
+    const post_t post = { postsource, height, postx, 1 };
+    posts.push_back (post);
+}
+
+// Ceiling, floor and walls of one part. What the lowest wall hides anyway is not painted before.
+static void DrawWallPart (int part)
+{
+    const size_t first = firstpost[part], end = firstpost[part + 1];
+
+    if (first == end)
+        return;
+
+    int lowest = viewheight;
+    for (size_t i = first; i < end; i++)
+        lowest = SDL_min (lowest, posts[i].height);
+    const int hidden = SDL_max (lowest - 2, 0);         // lines above and below the middle
+    const int left = posts[first].x, width = posts[end - 1].x + posts[end - 1].width - left, middle = viewheight / 2;
+
+    for (int y = 0; y < middle - hidden; y++)
+        memset (vbuf + y * (int) vbufPitch + left, ceilingcolor, width);
+    for (int y = middle + hidden; y < viewheight; y++)
+        memset (vbuf + y * (int) vbufPitch + left, floorcolor, width);
+    for (size_t i = first; i < end; i++)
+        DrawPost (posts[i]);
+}
+
+static SDL_Semaphore *wallwork;
+
+static void DrawWallParts (void)
+{
+    int patience = 20000;
+
+    for (int part; (part = SDL_GetAtomicInt (&nextpart)) < WALLPARTS; )
+    {
+        // Only the helper has to wait here. It gives up if the other core is busy with something else.
+        if (SDL_GetAtomicInt (&readyparts) <= part)
+        {
+            if (!--patience)
+                return;
+            SDL_CPUPauseInstruction ();
+            continue;
+        }
+        if (!SDL_CompareAndSwapAtomicInt (&nextpart, part, part + 1))
+            continue;
+        // If the helper was stopped for a whole picture, this part is one of the next picture already
+        while (SDL_GetAtomicInt (&readyparts) <= part)
+            SDL_Delay (0);
+        DrawWallPart (part);
+        SDL_AddAtomicInt (&partsdone, 1);
+    }
+}
+
+static int SDLCALL WallThread (void *)
+{
+    SDL_SetCurrentThreadPriority (SDL_THREAD_PRIORITY_HIGH);
+    while (1)
+    {
+        SDL_WaitSemaphore (wallwork);
+        DrawWallParts ();
+    }
+    return 0;
+}
+
+// Starts the helper the first time. It sleeps until there are walls to draw and ends with the program.
+static boolean WallHelper (void)
+{
+    static boolean tried;
+
+    if (!tried)
+    {
+        tried = true;
+        if (SDL_GetNumLogicalCPUCores () > 1 && (wallwork = SDL_CreateSemaphore (0)) != NULL)
+        {
+            SDL_Thread *const thread = SDL_CreateThread (WallThread, "Walls", NULL);
+
+            if (thread)
+                SDL_DetachThread (thread);
+            else
+            {
+                SDL_DestroySemaphore (wallwork);
+                wallwork = NULL;
+            }
+        }
+    }
+    return wallwork != NULL;
+}
+
+static void BeginWalls (void)
+{
+    posts.clear ();
+    posts.reserve (viewwidth + 1);
+    firstpost[0] = 0;
+    SDL_SetAtomicInt (&readyparts, 0);
+    SDL_SetAtomicInt (&partsdone, 0);
+    SDL_SetAtomicInt (&nextpart, 0);
+
+    // A small picture is done before the helper is awake
+    if (viewwidth * viewheight > 250000 && WallHelper ())
+        SDL_SignalSemaphore (wallwork);
+}
+
+static void EndWalls (void)
+{
+    for (int ready = SDL_GetAtomicInt (&readyparts); ready < WALLPARTS; )
+        firstpost[++ready] = posts.size ();
+    SDL_SetAtomicInt (&readyparts, WALLPARTS);
+    DrawWallParts ();
+    for (int i = 0; SDL_GetAtomicInt (&partsdone) < WALLPARTS; i++)
+        if (i < 20000)
+            SDL_CPUPauseInstruction ();
+        else
+            SDL_Delay (0);
 }
 
 /*
@@ -389,7 +560,7 @@ void HitVertWall (void)
     {                                                               // check for adjacent doors
         ytile = (short)(yintercept>>TILESHIFT);
         if ( tilemap[xtile-xtilestep][ytile]&0x80 )
-            wallpic = DOORWALL+3;
+            wallpic = BURGER ? 63 : DOORWALL+3;
         else
             wallpic = vertwall[tilehit & ~0x40];
     }
@@ -454,7 +625,7 @@ void HitHorizWall (void)
     {                                                               // check for adjacent doors
         xtile = (short)(xintercept>>TILESHIFT);
         if ( tilemap[xtile][ytile-ytilestep]&0x80)
-            wallpic = DOORWALL+2;
+            wallpic = BURGER ? 63 : DOORWALL+2;
         else
             wallpic = horizwall[tilehit & ~0x40];
     }
@@ -526,6 +697,9 @@ void HitHorizDoor (void)
             break;
     }
 
+    if (BURGER)
+        doorpage = doorobjlist[doornum].lock == dr_normal ? 59 : doorobjlist[doornum].lock == dr_elevator ? 62
+            : 59 + doorobjlist[doornum].lock;
     postsource = PM_GetTexture(doorpage) + texture;
 }
 
@@ -591,6 +765,9 @@ void HitVertDoor (void)
             break;
     }
 
+    if (BURGER)
+        doorpage = doorobjlist[doornum].lock == dr_normal ? 59 : doorobjlist[doornum].lock == dr_elevator ? 62
+            : 59 + doorobjlist[doornum].lock;
     postsource = PM_GetTexture(doorpage) + texture;
 }
 
@@ -621,25 +798,20 @@ static const byte spearceiling[]=
 /*
 =====================
 =
-= VGAClearScreen
+= BackgroundColors
 =
 =====================
 */
 
-void VGAClearScreen (void)
+void BackgroundColors (void)
 {
     const byte *const vgaCeiling = gamelayout->spear ? spearceiling : wolfceiling;
-    byte ceiling=vgaCeiling[(gamestate.episode%6)*10+mapon], floor=0x19;
+
+    ceilingcolor = BURGER ? (byte) bdata.ceiling : vgaCeiling[(gamestate.episode%6)*10+mapon];
+    floorcolor = BURGER ? (byte) bdata.floor : 0x19;
 
     if (PROTO)
-        Proto_Colors (&ceiling, &floor);
-
-    int y;
-    byte *ptr = vbuf;
-    for(y = 0; y < viewheight / 2; y++, ptr += vbufPitch)
-        memset(ptr, ceiling, viewwidth);
-    for(; y < viewheight; y++, ptr += vbufPitch)
-        memset(ptr, floor, viewwidth);
+        Proto_Colors (&ceilingcolor, &floorcolor);
 }
 
 //==========================================================================
@@ -679,6 +851,37 @@ int CalcRotate (objtype *ob)
     return angle/(ANGLES/8);
 }
 
+
+static unsigned firstrow, lastrow = 64;     // the part of the sprite that is drawn, always of 64
+
+// A lamp that hangs from the ceiling and its light on the floor: nothing in between
+static boolean FloorLight (int shapenum)
+{
+    if (BURGER)
+        return Burger_FloorLight (shapenum);
+
+    const t_compshape *const shape = (t_compshape *) PM_GetSprite (shapenum);
+    boolean above = false, below = false;
+
+    for (int i = 0; i <= shape->rightpix - shape->leftpix; i++)
+    {
+        byte *line = (byte *) shape + ((const word *) shape->dataofs)[i];
+
+        while (const unsigned end = READWORD (line) >> 1)
+        {
+            line += 2;
+            const unsigned start = READWORD (line) >> 1;
+
+            if (end <= 32)
+                above = true;
+            else if (start >= FLOORLIGHTROW)
+                below = true;
+            else
+                return false;
+        }
+    }
+    return above && below;
+}
 void ScaleShape (int xcenter, int shapenum, unsigned height, uint32_t flags)
 {
     t_compshape *shape;
@@ -694,6 +897,11 @@ void ScaleShape (int xcenter, int shapenum, unsigned height, uint32_t flags)
     unsigned j;
     byte col;
 
+    if (BURGER)
+    {
+        Burger_DrawSprite (vbuf, vbufPitch, xcenter, shapenum, height, false, firstrow, lastrow);
+        return;
+    }
 
     shape = (t_compshape *) PM_GetSprite(shapenum);
 
@@ -727,6 +935,8 @@ void ScaleShape (int xcenter, int shapenum, unsigned height, uint32_t flags)
                         endy >>= 1;
                         newstart = READWORD(line);
                         starty = READWORD(line) >> 1;
+                        if (starty < firstrow || starty >= lastrow)
+                            continue;
                         j=starty;
                         ycnt=j*pixheight;
                         screndy=(ycnt>>6)+upperedge;
@@ -849,7 +1059,9 @@ typedef struct
 {
     short      viewx,
                viewheight,
-               shapenum;
+               shapenum,
+               size;           // on the screen of the original
+    boolean    light;          // a lamp with its light on the floor
     short      flags;          // this must be changed to uint32_t, when you
                                // you need more than 16-flags for drawing
 } visobj_t;
@@ -880,7 +1092,7 @@ void DrawScaleds (void)
             continue;                                               // not visable
 
         if (TransformTile (statptr->tilex,statptr->tiley,
-            &visptr->viewx,&visptr->viewheight) && statptr->flags & FL_BONUS)
+            &visptr->viewx,&visptr->viewheight) && statptr->flags & FL_BONUS && !BURGER)
         {
             GetBonus (statptr);
             if(statptr->shapenum == -1)
@@ -894,6 +1106,7 @@ void DrawScaleds (void)
         if (visptr < &vislist[MAXVISABLE-1])    // don't let it overflow
         {
             visptr->flags = (short) statptr->flags;
+            visptr->light = FloorLight (visptr->shapenum);
             visptr++;
         }
     }
@@ -939,6 +1152,7 @@ void DrawScaleds (void)
             if (visptr < &vislist[MAXVISABLE-1])    // don't let it overflow
             {
                 visptr->flags = (short) obj->flags;
+                visptr->light = false;
                 visptr++;
             }
             obj->flags |= FL_VISABLE;
@@ -955,12 +1169,32 @@ void DrawScaleds (void)
     if (!numvisable)
         return;                                                                 // no visable objects
 
+    // The originals compare the sizes on their own small screens. If two are the same there, enemies are drawn over the
+    // things. With more detail nearly nothing is the same, and a body would be in front of a light and behind it in turns.
+    // In eighths of a pixel of 320 on the PC, in whole pixels of 640 on the Macintosh and of 224 on the Super Nintendo.
+    const double unit = (MACGAME ? 160 : SNESGAME ? 224 * 8 / 7.0 * 1.2 / 4 : 320) / ProjectionWidth ();
+    for (visstep=&vislist[0] ; visstep<visptr ; visstep++)
+        visstep->size = (short) (visstep->viewheight * unit);
+
+    // The light of a lamp lies on the floor, so everybody who stands there is in front of it
+    static std::vector<const visobj_t *> lights;
+
+    lights.clear ();
+    for (visstep=&vislist[0] ; visstep<visptr ; visstep++)
+        if (visstep->light)
+            lights.push_back (visstep);
+    std::stable_sort (lights.begin (), lights.end (), [] (const visobj_t *a, const visobj_t *b) { return a->size < b->size; });
+    firstrow = 32;
+    for (size_t l = 0; l < lights.size (); l++)
+        ScaleShape(lights[l]->viewx, lights[l]->shapenum, lights[l]->viewheight, lights[l]->flags);
+    firstrow = 0;
+
     for (i = 0; i<numvisable; i++)
     {
         least = 32000;
         for (visstep=&vislist[0] ; visstep<visptr ; visstep++)
         {
-            height = visstep->viewheight;
+            height = visstep->size;
             if (height < least)
             {
                 least = height;
@@ -970,9 +1204,12 @@ void DrawScaleds (void)
         //
         // draw farthest
         //
+            if (farthest->light)
+                lastrow = 32;
             ScaleShape(farthest->viewx, farthest->shapenum, farthest->viewheight, farthest->flags);
+            lastrow = 64;
 
-        farthest->viewheight = 32000;
+        farthest->size = 32000;
     }
 }
 
@@ -995,6 +1232,15 @@ void DrawPlayerWeapon (void)
 {
     int shapenum;
 
+    if (BURGER)
+    {
+        if (bstate.over)
+            Burger_DrawSprite (vbuf, vbufPitch, viewwidth / 2, bstate.over, bstate.oversize * viewheight / 160 * 4, true);
+        Burger_DrawCastText ();
+        if (!bstate.over || bstate.over == B_VICTORY)
+            Burger_DrawWeapon ();
+        return;
+    }
     if (!gamelayout->spear && gamestate.victoryflag)
     {
         if (player->state == &states[s_deathcam] && (GetTimeCount()&32) )
@@ -1020,7 +1266,7 @@ void DrawCrosshair (void)
         return;
 
     const int c = (gamestate.health >= 50) ? 2 : (gamestate.health >= 25) ? 6 : 4;
-    const int h = (viewsize == 21 && ingame) ? screenHeight : screenHeight - scaleFactor * STATUSLINES;
+    const int h = (viewsize == 21 && ingame) ? screenHeight : screenHeight - StatusHeight ();
     const int f = (int)scaleFactor - 1;
 
     for (int i = -f; i <= f; i++)
@@ -1055,12 +1301,12 @@ void CalcTics (void)
     if (lasttimecount > (int32_t) GetTimeCount())
         lasttimecount = GetTimeCount();    // if the game was paused a LONG time
 
-    uint32_t curtime = SDL_GetTicks();
-    tics = (curtime * 7) / 100 - lasttimecount;
+    const Uint64 curtime = SDL_GetTicks();
+    tics = (uint32_t) (curtime * TickBase / 1000) - lasttimecount;
     if(!tics)
     {
         // wait until end of current tic
-        SDL_Delay(((lasttimecount + 1) * 100) / 7 - curtime);
+        SDL_Delay((Uint32) SDL_min (((Uint64) (Uint32) lasttimecount + 1) * 1000 / TickBase + 1 - curtime, 20));
         tics = 1;
     }
 
@@ -1495,8 +1741,10 @@ void WallRefresh (void)
 
     min_wallheight = viewheight;
     lastside = -1;                  // the first pixel is on a new wall
+    BeginWalls ();
     AsmRefresh ();
     ScalePost ();                   // no more optimization on last post
+    EndWalls ();
 }
 
 void CalcViewVariables()
@@ -1559,7 +1807,7 @@ void    ThreeDRefresh (void)
 //
 // follow the walls from there to the right, drawing as we go
 //
-    VGAClearScreen ();
+    BackgroundColors ();
 
     WallRefresh ();
 
@@ -1608,8 +1856,7 @@ void    ThreeDRefresh (void)
             US_PrintSigned(fps);
             US_Print(" fps");
         }
-        SDL_BlitSurface(screenBuffer, NULL, screen, NULL);
-        VL_Flip();
+        VL_FlipBuffer();
     }
 
     if (fpscounter)

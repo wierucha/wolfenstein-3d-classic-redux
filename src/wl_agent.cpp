@@ -1,7 +1,9 @@
 // WL_AGENT.C
 
 #include "wl_def.h"
+#include "burger.h"
 #include "port.h"
+#include "pc98.h"
 
 /*
 =============================================================================
@@ -148,12 +150,44 @@ void CheckWeaponChange (void)
 =======================
 */
 
+// The speeds of the Macintosh and Super Nintendo games for what a key or a stick gives, 35 = walk and 70 = run:
+// 25 and 45 (the Super Nintendo 32.5) of 256 parts of a tile in 1/60 of a second, to the sides one half of it.
+static int32_t burgerspeed (int control, bool sideways)
+{
+    const double walk = 25 * 256, run = (MACGAME ? 45 : 32.5) * 256;
+    const double pace = (double) abs (control) / (BASEMOVE * tics);
+    const double speed = (pace <= 1 ? walk * pace : walk + (run - walk) * (pace - 1)) * tics;
+
+    return (int32_t) (sideways ? speed / 2 : speed);
+}
+
 void ControlMovement (objtype *ob)
 {
     int     angle;
     int     angleunits;
 
     thrustspeed = 0;
+
+    if (BURGER)
+    {
+        const int pace = ((buttonstate[bt_run] ^ always_run) ? RUNMOVE : BASEMOVE) * tics;
+        int side = controlstrafe + (buttonstate[bt_straferight] ? pace : 0) - (buttonstate[bt_strafeleft] ? pace : 0);
+
+        if (buttonstate[bt_strafe])
+            side += controlx;
+        else
+        {
+            anglefrac += controlx;
+            angleunits = anglefrac / ANGLESCALE;
+            anglefrac -= angleunits * ANGLESCALE;
+            ob->angle = (short) ((ob->angle - angleunits % ANGLES + ANGLES) % ANGLES);
+        }
+        if (side)
+            Thrust ((ob->angle + (side > 0 ? ANGLES - ANGLES / 4 : ANGLES / 4)) % ANGLES, burgerspeed (side, true));
+        if (controly)
+            Thrust ((ob->angle + (controly > 0 ? ANGLES / 2 : 0)) % ANGLES, burgerspeed (controly, false));
+        return;
+    }
 
     if(buttonstate[bt_strafeleft])
     {
@@ -294,12 +328,17 @@ void StatusDrawFace(unsigned picnum)
 
 void DrawFace (void)
 {
+    if (BURGER)
+    {
+        Burger_DrawStatus ();
+        return;
+    }
     if(viewsize == 21 && ingame) return;
     if (SD_SoundPlaying() == GETGATLINGSND)
         StatusDrawFace(GOTGATLINGPIC);
     else if (gamestate.health)
     {
-        if (gamelayout->spear && godmode)
+        if (HASPIC (GODMODEFACE1PIC) && godmode)
         {
             StatusDrawFace(GODMODEFACE1PIC+gamestate.faceframe);
         }
@@ -374,6 +413,12 @@ void UpdateFace (void)
 
 static void LatchNumber (int x, int y, unsigned width, int32_t number)
 {
+    if (BURGER)
+    {
+        Burger_DrawStatus ();
+        return;
+    }
+
     unsigned length,c;
     char    str[20];
 
@@ -428,6 +473,14 @@ void TakeDamage (int points,objtype *attacker)
 
     if (gamestate.victoryflag)
         return;
+    if (BURGER)
+    {
+        Burger_TakeDamage (points, attacker);
+        if (godmode != 2)
+            StartDamageFlash (points);
+        IN_Rumble (80 + points, 80 + points, 200 + 4 * points);
+        return;
+    }
     if (gamestate.difficulty==gd_baby)
         points>>=2;
 
@@ -451,7 +504,7 @@ void TakeDamage (int points,objtype *attacker)
     //
     // MAKE BJ'S EYES BUG IF MAJOR DAMAGE!
     //
-    if (gamelayout->spear)
+    if (HASPIC (BJOUCHPIC))
     {
         if (points > 30 && gamestate.health!=0 && !godmode && viewsize != 21)
         {
@@ -564,10 +617,15 @@ void DrawScore (void)
 
 void GivePoints (int32_t points)
 {
+    if (BURGER)
+    {
+        Burger_GivePoints (points);
+        return;
+    }
     gamestate.score += points;
     while (gamestate.score >= gamestate.nextextra)
     {
-        gamestate.nextextra += PROTOMARCH ? 10000 : EXTRAPOINTS;
+        gamestate.nextextra += EXTRAPOINTS;
         GiveExtraMan ();
     }
     DrawScore ();
@@ -585,6 +643,8 @@ void GivePoints (int32_t points)
 
 void DrawWeapon (void)
 {
+    if (BURGER)
+        return;                 // not in this status bar
     if(viewsize == 21 && ingame) return;
     StatusDrawPic (32,8,KNIFEPIC + (int)gamestate.weapon);
 }
@@ -600,6 +660,11 @@ void DrawWeapon (void)
 
 void DrawKeys (void)
 {
+    if (BURGER)
+    {
+        Burger_DrawStatus ();
+        return;
+    }
     if(viewsize == 21 && ingame) return;
     if (gamestate.keys & 1)
         StatusDrawPic (30,4,GOLDKEYPIC);
@@ -707,6 +772,14 @@ void GiveKey (int key)
 */
 void GetBonus (statobj_t *check)
 {
+    if (BURGER)
+    {
+        Burger_GetBonus (check);
+        if (check->shapenum == -1)
+            StartBonusFlash ();
+        return;
+    }
+
     switch (check->itemnumber)
     {
         case    bo_firstaid:
@@ -847,6 +920,7 @@ boolean TryMove (objtype *ob)
     int         xl,yl,xh,yh,x,y;
     objtype    *check;
     int32_t     deltax,deltay;
+    const int32_t mindist = BURGER ? BURGERACTORDIST - 1 : MINACTORDIST;
 
     xl = (ob->x-PLAYERSIZE) >>TILESHIFT;
     yl = (ob->y-PLAYERSIZE) >>TILESHIFT;
@@ -861,6 +935,8 @@ boolean TryMove (objtype *ob)
     {
         for (x=xl;x<=xh;x++)
         {
+            if (BURGER)
+                Burger_TouchTile (x, y);
             check = actorat[x][y];
             if (check && !ISPOINTER(check))
                 return false;               // a moving wall fills its whole tile
@@ -887,10 +963,10 @@ boolean TryMove (objtype *ob)
             if (ISPOINTER(check) && check != player && (check->flags & FL_SHOOTABLE) )
             {
                 deltax = ob->x - check->x;
-                if (deltax < -MINACTORDIST || deltax > MINACTORDIST)
+                if (deltax < -mindist || deltax > mindist)
                     continue;
                 deltay = ob->y - check->y;
-                if (deltay < -MINACTORDIST || deltay > MINACTORDIST)
+                if (deltay < -mindist || deltay > mindist)
                     continue;
 
                 return false;
@@ -927,7 +1003,7 @@ void ClipMove (objtype *ob, int32_t xmove, int32_t ymove)
         && ob->y < (((int32_t)(mapheight-1))<<TILESHIFT) )
         return;         // walk through walls
 
-    if (port_bumpsound && !SD_SoundPlaying())
+    if (port_bumpsound && !BURGER && !SD_SoundPlaying())
         SD_PlaySound (HITWALLSND);
 
     ob->x = basex+xmove;
@@ -975,6 +1051,9 @@ void VictoryTile (void)
 // For player movement in demos exactly as in the original Wolf3D v1.4 source code
 static fixed FixedByFracOrig(fixed a, fixed b)
 {
+    if (PC98)                       // rounds down, also below zero
+        return (fixed) (((int64_t) a * SDL_clamp (b, -65535, 65535)) >> 16);
+
     int sign = 0;
     if(b == 65536) b = 65535;
     else if(b == -65536) b = 65535, sign = 1;
@@ -991,7 +1070,9 @@ static fixed FixedByFracOrig(fixed a, fixed b)
     return res;
 }
 
-// The position for the enemies was not updated while the player shot. This matters for the demos only.
+// Up to 1.0 the enemies do not notice where the player goes while he shoots. In the demos of the early builds the
+// tile does not change either.
+#define OLDPOSITION     (RULES <= 100 && PROTO != PROTO_MAR12)
 #define EARLYPOSITION   (EARLYDEMO && PROTO != PROTO_MAR12)
 
 void Thrust (int angle, int32_t speed)
@@ -1091,6 +1172,10 @@ void Cmd_Use (void)
     int     checkx,checky,doornum,dir;
     boolean elevatorok;
 
+    // On the Macintosh and the Super Nintendo one press of the button does one thing
+    if (BURGER && buttonheld[bt_use])
+        return;
+
     //
     // find which cardinal direction the player is facing
     //
@@ -1131,6 +1216,18 @@ void Cmd_Use (void)
         //
 
         PushWall (checkx,checky,dir);
+        return;
+    }
+    if (BURGER && !(doornum & 0x80))
+    {
+        // The switches work from all sides
+        if (const int kind = Burger_Exit (checkx, checky))
+        {
+            playstate = kind == 2 ? ex_secretlevel : ex_completed;
+            SD_PlaySound ((soundnames) (BURGERSOUND + (MACGAME ? BS_SWITCH : BS_THUMBSUP)));
+        }
+        else if (doornum)
+            SD_PlaySound (DONOTHINGSND);
         return;
     }
     if (!buttonheld[bt_use] && doornum == ELEVATORTILE && elevatorok)
@@ -1197,6 +1294,14 @@ void SpawnPlayer (int tilex, int tiley, int dir)
 
 //===========================================================================
 
+// The demos need the same hits as the original: its view is 240 pixels wide there, and so exact is the aim
+static boolean inmiddle (const objtype *check)
+{
+    if (demoplayback && RULES >= 100 && check->transx >= MINDIST)
+        return abs ((int) ((int64_t) check->transy * 164 / check->transx)) < 24;
+    return abs (check->viewx - centerx) < shootdelta;
+}
+
 /*
 ===============
 =
@@ -1219,7 +1324,7 @@ void    KnifeAttack (objtype *ob)
     for (check=ob->next; check; check=check->next)
     {
         if ( (check->flags & FL_SHOOTABLE) && (check->flags & FL_VISABLE)
-            && abs(check->viewx-centerx) < shootdelta)
+            && inmiddle (check))
         {
             if (check->transx < dist)
             {
@@ -1281,7 +1386,7 @@ void    GunAttack (objtype *ob)
         for (check=ob->next ; check ; check=check->next)
         {
             if ((check->flags & FL_SHOOTABLE) && (check->flags & FL_VISABLE)
-                && abs(check->viewx-centerx) < shootdelta)
+                && inmiddle (check))
             {
                 if (check->transx < viewdist)
                 {
@@ -1390,10 +1495,13 @@ void    T_Attack (objtype *ob)
     if (gamestate.victoryflag)              // watching the BJ actor
         return;
 
-    if (!EARLYPOSITION)
+    if (!OLDPOSITION)
     {
         plux = (word) (player->x >> UNSIGNEDSHIFT);                 // scale to fit in unsigned
         pluy = (word) (player->y >> UNSIGNEDSHIFT);
+    }
+    if (!EARLYPOSITION)
+    {
         player->tilex = (short)(player->x >> TILESHIFT);            // scale to tile values
         player->tiley = (short)(player->y >> TILESHIFT);
     }
@@ -1479,16 +1587,21 @@ void    T_Player (objtype *ob)
         return;
     }
 
-    UpdateFace ();
-    CheckWeaponChange ();
+    if (BURGER)
+        Burger_PlayerThink (ob);
+    else
+    {
+        UpdateFace ();
+        CheckWeaponChange ();
 
-    if ( buttonstate[bt_use] )
-        Cmd_Use ();
+        if ( buttonstate[bt_use] )
+            Cmd_Use ();
 
-    if ( buttonstate[bt_attack] && !buttonheld[bt_attack])
-        Cmd_Fire ();
+        if ( buttonstate[bt_attack] && !buttonheld[bt_attack])
+            Cmd_Fire ();
 
-    ControlMovement (ob);
+        ControlMovement (ob);
+    }
     if (gamestate.victoryflag)              // watching the BJ actor
         return;
 

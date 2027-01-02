@@ -46,7 +46,12 @@ boolean grabmouse = true;
 // 	Global variables
 std::unordered_map<ScanCode, boolean> Keyboard;
 volatile boolean	Paused;
+volatile boolean	PausedItself;		// not by the player, then every button goes on
 volatile char		LastASCII;
+
+// Letters that were typed one after the other, for the Macintosh cheats
+static char typed[32];
+static unsigned typedin, typedout;
 ScanCode	LastScan;
 
 //KeyboardDef	KbdDefs = {0x1d,0x38,0x47,0x48,0x49,0x4b,0x4d,0x4f,0x50,0x51};
@@ -125,6 +130,10 @@ static boolean MouseShouldBeGrabbed(void)
    if (!window_focused)
       return false;
 
+   // The touchscreen of the Steam Deck needs the place of the mouse.
+   if (IN_TouchMenus())
+      return false;
+
    // always grab the mouse when full screen (dont want to
    // see the mouse pointer)
 
@@ -172,6 +181,8 @@ void IN_UpdateGrab(void)
       int screen_w, screen_h;
 
       SetShowCursor(true);
+      if (IN_SteamDeck())
+         SDL_HideCursor();
 
       // When releasing the mouse from grab, warp the mouse cursor to
       // the bottom-right of the screen. This is a minimally distracting
@@ -205,7 +216,7 @@ Uint32 GetRelativeMouseState(int *x, int *y)
     if (x) *x = ix;
     if (y) *y = iy;
 
-    return buttons;
+    return IN_FingerDown() ? buttons & ~SDL_BUTTON_LMASK : buttons;
 }
 
 static unsigned int mouse_button_state = 0;
@@ -380,7 +391,7 @@ boolean IN_PadActive(void)
 static void PauseGame(void)
 {
     if(ingame && !demoplayback && !menuactive)
-        Paused = true;
+        Paused = PausedItself = true;
 }
 
 // Pauses if the computer was asleep. The clock goes on then, but nothing else does.
@@ -394,6 +405,32 @@ static void CheckSleep(void)
     if(last && now - last > SDL_NS_PER_SECOND * 5)
         PauseGame();
     last = now;
+}
+
+// Keys for Windows and not for the game, for example Win+Shift+S for a screenshot
+static bool SystemKey(const SDL_KeyboardEvent *key)
+{
+    if(key->mod & SDL_KMOD_GUI)
+        return true;
+
+    switch(key->key)
+    {
+        case SDLK_LGUI:
+        case SDLK_RGUI:
+        case SDLK_PRINTSCREEN:
+        case SDLK_VOLUMEUP:
+        case SDLK_VOLUMEDOWN:
+        case SDLK_MUTE:
+        case SDLK_MEDIA_PLAY:
+        case SDLK_MEDIA_PAUSE:
+        case SDLK_MEDIA_PLAY_PAUSE:
+        case SDLK_MEDIA_STOP:
+        case SDLK_MEDIA_NEXT_TRACK:
+        case SDLK_MEDIA_PREVIOUS_TRACK:
+            return true;
+        default:
+            return false;
+    }
 }
 
 // Handles pads that are plugged in, switched on or lost while the game runs.
@@ -414,8 +451,9 @@ void IN_HandlePadDevice(const SDL_Event *event)
         if(pad && pad == Gamepad)
             padused = true;
     }
-    else if(event->type == SDL_EVENT_KEY_DOWN || event->type == SDL_EVENT_MOUSE_BUTTON_DOWN)
+    else if((event->type == SDL_EVENT_KEY_DOWN && !SystemKey(&event->key)) || (event->type == SDL_EVENT_MOUSE_BUTTON_DOWN && !IN_SteamDeck()))
     {
+        // A click on the Steam Deck comes from its touchpad.
         padused = false;
     }
 
@@ -596,6 +634,16 @@ boolean IN_JoyPresent()
     return Gamepad != NULL;
 }
 
+boolean IN_IsActivePad(SDL_JoystickID id)
+{
+    return Gamepad && SDL_GetGamepadID(Gamepad) == id;
+}
+
+int IN_Touchpads(void)
+{
+    return Gamepad ? SDL_GetNumGamepadTouchpads(Gamepad) : 0;
+}
+
 static void HandleWindowEvent(const SDL_Event *event)
 {
     switch (event->type)
@@ -652,6 +700,11 @@ static boolean ToggleFullScreenKeyShortcut(const SDL_KeyboardEvent *key)
             key->scancode == SDL_SCANCODE_KP_ENTER) && (key->mod & flags) != 0;
 }
 
+void IN_ApplyPadBackground(void)
+{
+    SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, port_padbackground ? "1" : "0");
+}
+
 void IN_ToggleFullScreen(void)
 {
     fullscreen = !fullscreen;
@@ -665,6 +718,8 @@ void IN_ToggleFullScreen(void)
 
     if (!fullscreen)
     {
+        const SDL_DisplayID display = SDL_GetDisplayForWindow(window);
+
         // Leaving fullscreen is asynchronous on some platforms.
         SDL_SyncWindow(window);
 
@@ -673,7 +728,7 @@ void IN_ToggleFullScreen(void)
             VL_GetWindowedSize(&window_w, &window_h);
         }
         SDL_SetWindowSize(window, window_w, window_h);
-        SDL_SetWindowPosition(window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
+        SDL_SetWindowPosition(window, SDL_WINDOWPOS_CENTERED_DISPLAY(display), SDL_WINDOWPOS_CENTERED_DISPLAY(display));
     }
 }
 
@@ -693,6 +748,8 @@ static inline void mwheelkey (int type)
 
 static void processEvent(SDL_Event *event)
 {
+    if (Touch_Event(event))
+        return;
     IN_HandlePadDevice(event);
 
     switch (event->type)
@@ -768,6 +825,12 @@ static void processEvent(SDL_Event *event)
                 if(sym < lengthof(ASCIINames) && ASCIINames[sym])
                     LastASCII = ASCIINames[sym];
             }
+            if(sym >= 'A' && sym <= 'Z' && !event->key.repeat)
+            {
+                typed[typedin++ % sizeof(typed)] = (char) sym;
+                if(typedin - typedout > sizeof(typed))
+                    typedout = typedin - sizeof(typed);
+            }
             Keyboard[LastScan] = 1;
             if(LastScan == SDLK_PAUSE)
                 Paused = true;
@@ -821,6 +884,11 @@ void IN_WaitAndProcessEvents()
 {
     SDL_Event event;
     CheckSleep();
+    if (IN_SteamDeck())
+    {
+        IN_UpdateGrab();
+        IN_UpdateTouch();
+    }
     // The callers poll the pad as well, so do not sleep until the next event.
     VL_KeepAlive();
     if(!SDL_WaitEventTimeout(&event, 5)) return;
@@ -840,6 +908,11 @@ void IN_ProcessEvents()
     SDL_Event event;
 
     CheckSleep();
+    if (IN_SteamDeck())
+    {
+        IN_UpdateGrab();
+        IN_UpdateTouch();
+    }
     while (SDL_PollEvent(&event))
     {
         processEvent(&event);
@@ -908,7 +981,14 @@ IN_ClearKeysDown(void)
 {
 	LastScan = sc_None;
 	LastASCII = key_None;
+	typedout = typedin;
 	Keyboard.clear();
+}
+
+// The next typed letter (capital), 0 = none
+char IN_TypedLetter(void)
+{
+	return typedout == typedin ? 0 : typed[typedout++ % sizeof(typed)];
 }
 
 
@@ -1021,6 +1101,7 @@ void IN_StartAck(void)
 // get initial state of everything
 //
 	IN_ClearKeysDown();
+	IN_ForgetTap();
 	memset(btnstate, 0, sizeof(btnstate));
 
 	int buttons = IN_JoyButtons() << 4;
@@ -1040,7 +1121,7 @@ boolean IN_CheckAck (void)
 //
 // see if something has been pressed
 //
-	if(LastScan)
+	if(LastScan || IN_GetTap(NULL, NULL))
 		return true;
 
 	int buttons = IN_JoyButtons() << 4;

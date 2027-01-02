@@ -25,7 +25,8 @@ int  Proto_Song (void);                 // the music of the current level
 void Proto_Colors (byte *ceiling, byte *floor);
 int  Proto_BossHitPoints (void);
 bool Proto_HasDemo (void);
-int  Proto_Random (int limit);           // the other random numbers, only for the demos, -1 restarts them
+int  Proto_Random (int limit);           // the other random numbers, only for the demos before 1.4
+void Proto_DemoSeed (int demonumber, bool loaded);
 
 bool Proto_LevelCompleted (void);       // false: the build has the usual screen
 void Proto_Victory (void);

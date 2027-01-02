@@ -24,6 +24,7 @@ loaded into the data segment
 #endif
 
 #include "wl_def.h"
+#include "burger.h"
 
 
 /*
@@ -34,10 +35,6 @@ loaded into the data segment
 =============================================================================
 */
 
-typedef PACKED_STRUCT(
-{
-    word bit0,bit1;       // 0-255 is a character, > is a pointer to a node
-}) huffnode;
 
 
 typedef PACKED_STRUCT(
@@ -92,6 +89,7 @@ static const char aheadname[] = "audiohed.";
 static const char afilename[] = "audiot.";
 
 void CA_CannotOpen(const char *string);
+bool CA_LevelExists (int level);
 
 #define MAXFILECHUNKS 640               // the early builds have hundreds of unused tiles
 static int32_t  grstarts[MAXFILECHUNKS + 1];
@@ -239,7 +237,7 @@ boolean CA_LoadFile (const char *filename, memptr *ptr)
 */
 
 // The tiles of Spear of Destiny are fewer than their number says, what is missing becomes 0
-static void CAL_HuffExpand(const byte *source, int32_t sourcelength, byte *dest, int32_t length, huffnode *hufftable)
+void CAL_HuffExpand(const byte *source, int32_t sourcelength, byte *dest, int32_t length, huffnode *hufftable)
 {
     const byte *const sourceend = source + sourcelength;
     byte *end;
@@ -745,6 +743,19 @@ void CAL_SetupAudioFile (void)
 
 void CA_Startup (void)
 {
+    if (BURGER)
+    {
+        pictable = (pictabletype *) calloc(NUMPICS, sizeof(pictabletype));
+        CHECKMALLOCRESULT(pictable);
+        for (int i = 0; i < MAPPLANES; i++)
+        {
+            mapsegs[i] = (word *) malloc(maparea * 2);
+            CHECKMALLOCRESULT(mapsegs[i]);
+        }
+        mapon = -1;
+        return;
+    }
+
 
     assert(gamelayout != NULL);
 
@@ -1027,6 +1038,12 @@ void CA_CacheGrChunk (int chunk)
     int32_t *source;
     int  next;
 
+    if (BURGER)
+    {
+        Burger_MakeChunk (chunk);
+        return;
+    }
+
     if (grsegs[chunk])
         return;                             // already in memory
 
@@ -1138,7 +1155,7 @@ void CA_CacheScreen (int chunk)
     {
         for(y = 0; y < (int) screenHeight; y++)
             memset(vbuf + y * curPitch, 0, screenWidth);    // the sides of a wide screen
-        vbuf += screenXofs;
+        vbuf += screenYofs * curPitch + screenXofs;
         for(y = 0, scy = 0; y < 200; y++, scy += scaleFactor)
         {
             for(x = 0, scx = 0; x < 320; x++, scx += scaleFactor)
@@ -1179,11 +1196,18 @@ void CA_CacheMap (int mapnum)
     int32_t   expanded;
 
     mapon = mapnum;
+    if (BURGER)
+    {
+        Burger_CacheMap (mapnum);
+        return;
+    }
 
 //
 // load the planes into the allready allocated buffers
 //
     size = maparea*2;
+    if (!CA_LevelExists (mapnum))
+        Quit ("This copy of the game has no level %d.", mapnum + 1);
 
     for (plane = 0; plane<MAPPLANES; plane++)
     {
@@ -1243,12 +1267,7 @@ void CA_CacheMap (int mapnum)
 
 void CA_CannotOpen(const char *string)
 {
-    char str[30];
-
-    strcpy(str,"Can't open ");
-    strcat(str,string);
-    strcat(str,"!\n");
-    Quit (str);
+    Quit ("Can't open %s!\n", string);
 }
 
 // Opens the maps again after the extension has changed. No map is loaded then.
@@ -1273,6 +1292,8 @@ void CA_ReloadMaps (void)
 
 bool CA_LevelExists (int level)
 {
+    if (BURGER)
+        return Burger_LevelExists (level);
     return level >= 0 && level < NUMMAPS && mapheaderseg[level] && mapheaderseg[level]->width == MAPSIZE
            && mapheaderseg[level]->height == MAPSIZE;
 }

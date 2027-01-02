@@ -36,7 +36,7 @@ bool Rott_FindLayout (gamelayout_t *layout, long numoffsets, bool newmaps)
 
 static bool pressed (ScanCode key)
 {
-    if (!Keyboard[key])
+    if (!Keyboard[key] || Controls_KeyUsed (key))       // A is a key to move in the modern controls
         return false;
     Keyboard[key] = false;
     return true;
@@ -73,7 +73,7 @@ void Rott_CheckKeys (void)
     {
         const int x = player->tilex + 1, y = player->tiley + 1;
 
-        if (tilemap[x][y] || actorat[x][y] || objcount >= MAXACTORS - 1)
+        if (tilemap[x][y] || actorat[x][y] || objcount >= 150 - 1)
             SD_PlaySound (NOWAYSND);
         else if (guard)
             SpawnStand (en_guard, x, y, 0);

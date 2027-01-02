@@ -97,7 +97,7 @@ void Quit(const char *errorStr, ...);
 #define MAXTICS 10
 #define DEMOTICS        4
 
-#define MAXACTORS       150         // max number of nazis, etc / map
+#define MAXACTORS       200         // max number of nazis, etc / map
 #define MAXSTATS        400         // max number of lamps, bonus, etc
 #define MAXDOORS        64          // max number of sliding doors
 #define MAXWALLTILES    64          // max number of wall tiles
@@ -110,7 +110,9 @@ void Quit(const char *errorStr, ...);
 #define PUSHABLETILE    98
 #define EXITTILE        99          // at end of castle
 #define AREATILE        107         // first of NUMAREAS floor tiles
-#define NUMAREAS        37
+#define OLDAREAS        37
+#define MAXAREAS        64          // the other versions have more of them, see burger.h
+#define NUMAREAS        (gamelayout->burger ? MAXAREAS : OLDAREAS)
 #define ELEVATORTILE    21
 #define AMBUSHTILE      106
 #define ALTELEVATORTILE 107
@@ -120,7 +122,10 @@ void Quit(const char *errorStr, ...);
 
 //----------------
 
-#define EXTRAPOINTS     40000
+// Every version for DOS has its own rules: 90 = prototypes of March and April 1992, 100 = 1.0, 105 = the prototype
+// of May 14, 110 = 1.1 and the one of May 30, 120 = 1.2, 140 = 1.4 and everything after it
+#define RULES           (gamelayout->rules)
+#define EXTRAPOINTS     (PROTOMARCH ? 10000 : RULES < 110 ? 20000 : 40000)
 
 #define PLAYERSPEED     3000
 #define RUNSPEED        6000
@@ -140,6 +145,7 @@ void Quit(const char *errorStr, ...);
 
 #define PLAYERSIZE      MINDIST         // player radius
 #define MINACTORDIST    0x10000l        // minimum dist from player center
+#define BURGERACTORDIST 0xc000l         // the same in the Macintosh and Super Nintendo games
                                         // to any actor center
 
 #define NUMLATCHPICS    100
@@ -176,10 +182,12 @@ void Quit(const char *errorStr, ...);
 #define mapwidth        MAPSIZE
 
 
-#define TEXTURESHIFT    6
+extern int textureshift;
+#define TEXTURESHIFT    textureshift    // 6, or 7 for the Macintosh version
 #define TEXTURESIZE     (1<<TEXTURESHIFT)
-#define TEXTUREFROMFIXEDSHIFT 4
+#define TEXTUREFROMFIXEDSHIFT (16-2*TEXTURESHIFT)
 #define TEXTUREMASK     (TEXTURESIZE*(TEXTURESIZE-1))
+#define FLOORLIGHTROW   52          // of 64, the light of a lamp on the floor is below
 
 #define SPRITESCALEFACTOR 2
 
@@ -191,6 +199,7 @@ void Quit(const char *errorStr, ...);
 
 
 #define STATUSLINES     40
+int StatusHeight (void);                // in pixels of the screen
 
 #define SCREENSIZE      (SCREENBWIDE*208)
 #define PAGE1START      0
@@ -388,7 +397,8 @@ typedef PACKED_STRUCT( statstruct
 
 typedef enum
 {
-    dr_open,dr_closed,dr_opening,dr_closing
+    dr_open,dr_closed,dr_opening,dr_closing,
+    dr_wedged                   // a body keeps it open, only in the Macintosh and Super Nintendo games
 } doortype;
 
 typedef PACKED_STRUCT( doorstruct
@@ -467,7 +477,10 @@ typedef enum
     wp_knife,
     wp_pistol,
     wp_machinegun,
-    wp_chaingun
+    wp_chaingun,
+    wp_flamethrower,                // these two only in the versions of burger.h
+    wp_launcher,
+    NUMBWEAPONS
 } weapontype;
 
 
@@ -573,6 +586,7 @@ extern  boolean  crosshair;
 void            NewGame (int difficulty,int episode);
 void            CalcProjection (int32_t focal);
 void            NewViewSize (int width);
+int     ProjectionWidth (void);
 boolean         SetViewSize (unsigned width, unsigned height);
 boolean         LoadTheGame(FILE *file,int x,int y);
 boolean         SaveTheGame(FILE *file,int x,int y);
@@ -591,7 +605,7 @@ void            ShutdownId (void);
 extern  gametype        gamestate;
 extern  byte            bordercol;
 extern  SDL_Surface     *latchpics[NUMLATCHPICS];
-extern  char            demoname[13];
+extern  char            demoname[16];
 
 void    SetupGameLevel (void);
 void    GameLoop (void);
@@ -847,9 +861,9 @@ extern  short     doornum;
 
 extern  word      doorposition[MAXDOORS];
 
-extern  byte      areaconnect[NUMAREAS][NUMAREAS];
+extern  byte      areaconnect[MAXAREAS][MAXAREAS];
 
-extern  boolean   areabyplayer[NUMAREAS];
+extern  boolean   areabyplayer[MAXAREAS];
 
 // Actors of some prototypes stand outside of the numbered areas
 inline boolean AreaByPlayer (unsigned area) { return area < NUMAREAS && areabyplayer[area]; }
@@ -918,6 +932,7 @@ extern  char    helpfilename[],endfilename[];
 extern  void    HelpScreens(void);
 extern  void    OrderingInfo(void);
 extern  bool    HaveHelpText(void);
+void ShowPictures (int first, int count);
 extern  void    EndText(void);
 
 
@@ -939,7 +954,7 @@ static inline fixed FixedMul(fixed a, fixed b)
     #define DEMOIF_SDL                     if(DEMOCOND_SDL)
 #define DEMOCOND_SDL                   (!DEMOCOND_ORIG)
 
-#define GetTicks() (((Uint32)SDL_GetTicks()*7)/100)
+#define GetTicks() GetTimeCount()
 
 #define ISPOINTER(x) ((((uintptr_t)(x)) & ~0xffff) != 0)
 

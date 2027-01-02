@@ -33,6 +33,11 @@ extern  char  audioext[5];
 
 //===========================================================================
 
+typedef PACKED_STRUCT(
+{
+    word bit0,bit1;       // 0-255 is a character, > is a pointer to a node
+}) huffnode;
+void CAL_HuffExpand(const byte *source, int32_t sourcelength, byte *dest, int32_t length, huffnode *hufftable);
 boolean CA_LoadFile (const char *filename, memptr *ptr);
 int     CA_LogicalGrChunk (int physical);
 boolean CA_WriteFile (const char *filename, void *ptr, int32_t length);

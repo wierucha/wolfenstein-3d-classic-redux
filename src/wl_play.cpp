@@ -1,6 +1,7 @@
 // WL_PLAY.C
 
 #include "wl_def.h"
+#include "burger.h"
 #include "port.h"
 #include "smooth.h"
 #include <math.h>
@@ -53,6 +54,40 @@ boolean mouseenabled, joystickenabled = true;
 int dirscan[4] = { sc_UpArrow, sc_RightArrow, sc_DownArrow, sc_LeftArrow };
 int buttonscan[NUMBUTTONS] = { sc_Control, sc_Alt, sc_RShift, sc_Space, sc_1, sc_2, sc_3, sc_4 };
 int buttonmouse[4] = { bt_attack, bt_strafe, bt_use, bt_nobutton };
+
+// Two sets of keys, the one of 1992 and a modern one. The player can change both, the config file has both.
+controlset_t othercontrols = {
+    { sc_W, sc_RightArrow, sc_S, sc_LeftArrow },
+    { sc_Control, sc_None, sc_LShift, sc_E, sc_1, sc_2, sc_3, sc_4, KEYD_MWHEELDOWN, KEYD_MWHEELUP, sc_None, sc_None, sc_A, sc_D },
+    { bt_attack, bt_nobutton, bt_nobutton, bt_nobutton }
+};
+
+void Controls_Swap (void)
+{
+    for (int i = 0; i < 4; i++)
+        std::swap (dirscan[i], othercontrols.dir[i]);
+    for (int i = 0; i < NUMBUTTONS; i++)
+        std::swap (buttonscan[i], othercontrols.button[i]);
+    for (int i = 0; i < 4; i++)
+        std::swap (buttonmouse[i], othercontrols.mouse[i]);
+}
+
+boolean Controls_KeyUsed (int key)
+{
+    for (int i = 0; i < 4; i++)
+        if (dirscan[i] == key)
+            return true;
+    for (int i = 0; i < NUMBUTTONS; i++)
+        if (buttonscan[i] == key)
+            return true;
+    return false;
+}
+
+// Keys that do the same as the ones in the menu, as long as they have no other use
+static boolean SecondKey (int key)
+{
+    return port_moderncontrols && Keyboard[key] && !Controls_KeyUsed (key);
+}
 int buttonjoy[32] = {
     // A, B, X, Y, LB, RB, LT, RT
     bt_use, bt_nobutton, bt_use, bt_nobutton, bt_prevweapon, bt_nextweapon, bt_nobutton, bt_attack,
@@ -258,6 +293,11 @@ void PollKeyboardButtons (void)
     for (i = 0; i < NUMBUTTONS; i++)
         if (Keyboard[buttonscan[i]])
             buttonstate[i] = true;
+
+    if (SecondKey (sc_Space))
+        buttonstate[bt_use] = true;
+    if (SecondKey (sc_RShift))
+        buttonstate[bt_run] = true;
 }
 
 
@@ -300,6 +340,38 @@ void PollJoystickButtons (void)
 }
 
 
+// How fast a key turns the player. In the Macintosh and Super Nintendo games it is not the pace of the steps,
+// on the Super Nintendo it gets faster while the button is held.
+static int wholepart (double pertic)
+{
+    static double rest;
+    const double exact = pertic * tics + rest;
+    const int whole = (int) exact;
+
+    rest = exact - whole;
+    return whole;
+}
+
+static int turnpace (int pace, bool moving)
+{
+    static Uint32 since, last;
+
+    if (!BURGER)
+        return pace;
+
+    const bool run = (buttonstate[bt_run] ^ always_run) != 0;
+    if (MACGAME)
+        return wholepart ((run ? 6 : 4) * 360 / 512.0 * 20);
+
+    const Uint32 now = GetTimeCount ();
+    if (now - last > MAXTICS + 2)
+        since = now;
+    last = now;
+    if (moving)
+        return wholepart (256 * 360 / 65536.0 * 20);
+    return wholepart ((run || now - since > 32 ? 512 : now - since > 16 ? 384 : 256) * 360 / 65536.0 * 20);
+}
+
 /*
 ===================
 =
@@ -312,14 +384,14 @@ void PollKeyboardMove (void)
 {
     int delta = (buttonstate[bt_run] ^ always_run) ? RUNMOVE * tics : BASEMOVE * tics; // [FG] toggle always run
 
-    if (Keyboard[dirscan[di_north]])
+    if (Keyboard[dirscan[di_north]] || SecondKey (sc_UpArrow))
         controly -= delta;
-    if (Keyboard[dirscan[di_south]])
+    if (Keyboard[dirscan[di_south]] || SecondKey (sc_DownArrow))
         controly += delta;
     if (Keyboard[dirscan[di_west]])
-        controlx -= delta;
+        controlx -= turnpace (delta, controly != 0);
     if (Keyboard[dirscan[di_east]])
-        controlx += delta;
+        controlx += turnpace (delta, controly != 0);
 }
 
 
@@ -333,15 +405,23 @@ void PollKeyboardMove (void)
 
 void PollMouseMove (void)
 {
+    static float restx, resty;
     int mousexmove, mouseymove;
 
     GetRelativeMouseState(&mousexmove, &mouseymove);
 
+    // This mouse is the right touchpad, it only turns.
+    if (IN_SteamDeck ())
+    {
+        mousexmove = IN_TouchpadMouse (mousexmove);
+        mouseymove = 0;
+    }
+
     // [FG] no sensitivity means no movement
     if (mouseadjustment)
-    controlx += mousexmove * 10 / (13 - mouseadjustment);
-    if (mouseadjustment_v)
-    controly += mouseymove * 20 / (13 - mouseadjustment_v);
+    controlx += Smooth_Share (mousexmove * 10 / (13 - mouseadjustment), &restx);
+    if (mouseadjustment_v && !port_moderncontrols)
+    controly += Smooth_Share (mouseymove * 20 / (13 - mouseadjustment_v), &resty);
 }
 
 
@@ -373,18 +453,22 @@ void PollJoystickMove (void)
 
     // The right stick turns slowly near the center for aiming.
     const float curve = turnx * (0.35f + 0.65f * fabsf(turnx));
-    controlx += (int) (curve * (25 + 9 * port_turnspeed) * tics);
+    controlx += (int) (curve * (25 + 9 * port_turnspeed) * tics * 70 / TickBase);
+
+    // One degree has 20 steps, see ANGLESCALE.
+    static float rest;
+    controlx += Smooth_Share ((int) (IN_TouchpadTurn () * 20), &rest);
 
     int delta = (buttonstate[bt_run] ^ always_run) ? RUNMOVE * tics : BASEMOVE * tics; // [FG] toggle always run
 
-    if (buttonstate[bt_turnright])
-        controlx += delta;
-    else if (buttonstate[bt_turnleft])
-        controlx -= delta;
     if (buttonstate[bt_movebackward])
         controly += delta;
     else if (buttonstate[bt_moveforward])
         controly -= delta;
+    if (buttonstate[bt_turnright])
+        controlx += turnpace (delta, controly != 0);
+    else if (buttonstate[bt_turnleft])
+        controlx -= turnpace (delta, controly != 0);
 }
 
 /*
@@ -412,13 +496,27 @@ void PollControls (void)
 //
 // get timing info for last frame
 //
-    if (demoplayback || demorecord)   // demo recording and playback needs to be constant
+    if (demoplayback && SNESGAME)
+    {
+        // Like on the console: 1/15 of a second in the game, but the picture needed more than that
+        int32_t passed;
+
+        while ((passed = (int32_t) GetTimeCount() - lasttimecount) >= 0 && passed < SNESDEMOTICS)
+        {
+            Smooth_Refresh();
+            SDL_Delay(1);
+        }
+        Smooth_Refresh();
+        lasttimecount = passed < 0 || passed > 3 * SNESDEMOTICS ? (int32_t) GetTimeCount() : lasttimecount + SNESDEMOTICS;
+        tics = 4;
+    }
+    else if (demoplayback || demorecord)   // demo recording and playback needs to be constant
     {
         // wait up to DEMOTICS Wolf tics
         uint32_t curtime = SDL_GetTicks();
 
-        // The early demos have the length of every frame in them.
-        const int demotics = PROTO && demoplayback ? demoptr[3] : DEMOTICS;
+        // The demos before 1.4 have the length of every step in them.
+        const int demotics = RULES < 140 && demoplayback ? demoptr[3] : DEMOTICS;
 
         lasttimecount += demotics;
         int32_t timediff = (lasttimecount * 100) / 7 - curtime;
@@ -439,6 +537,13 @@ void PollControls (void)
     memcpy (buttonheld, buttonstate, sizeof (buttonstate));
     memset (buttonstate, 0, sizeof (buttonstate));
 
+    if (demoplayback && SNESGAME)
+    {
+        if (!Snes_ReadDemo ())
+            playstate = ex_completed;
+        return;
+    }
+
     if (demoplayback)
     {
         //
@@ -453,7 +558,7 @@ void PollControls (void)
 
         controlx = *demoptr++;
         controly = *demoptr++;
-        if (PROTO)
+        if (RULES < 140)
             demoptr++;
 
         if (demoptr >= lastdemoptr)
@@ -558,6 +663,41 @@ void CenterWindow (word w, word h)
 //===========================================================================
 
 
+// Is a button for the pause held?
+static boolean PauseHeld (void)
+{
+    const int joystick = joystickenabled ? IN_JoyButtons () : 0, mouse = mouseenabled ? IN_MouseButtons () : 0;
+
+    for (int i = 0; i < 32; i++)
+        if (joystick >> i & 1 && buttonjoy[i] == bt_pause)
+            return true;
+    for (size_t i = 0; i < lengthof(buttonmouse); i++)
+        if (mouse >> i & 1 && buttonmouse[i] == bt_pause)
+            return true;
+    return Keyboard[SDLK_PAUSE] || (buttonscan[bt_pause] != sc_None && Keyboard[buttonscan[bt_pause]]);
+}
+
+// Only the button for the pause ends it
+static void WaitForPause (void)
+{
+    boolean held = true;            // the one that started it has to be released first
+
+    while (!PausedItself)
+    {
+        IN_WaitAndProcessEvents ();
+        const boolean now = PauseHeld ();
+        if (now && !held)
+        {
+            while (PauseHeld ())    // or the next pause would begin
+                IN_WaitAndProcessEvents ();
+            IN_ClearKeysDown ();
+            return;
+        }
+        held = now;
+    }
+    IN_Ack ();
+}
+
 /*
 =====================
 =
@@ -572,6 +712,9 @@ void CheckKeys (void)
 
 
     if (screenfaded || demoplayback)    // don't do anything with a faded screen
+        return;
+
+    if (MACGAME && Mac_CheckCheats () && playstate == ex_warped)
         return;
 
     scan = LastScan;
@@ -608,7 +751,7 @@ void CheckKeys (void)
     //
     // SECRET CHEAT CODE: 'MLI'
     //
-    if (Keyboard[sc_M] && Keyboard[sc_L] && Keyboard[sc_I] && !PROTO)
+    if (Keyboard[sc_M] && Keyboard[sc_L] && Keyboard[sc_I] && !PROTO && !BURGER)
     {
         gamestate.health = 100;
         gamestate.ammo = 99;
@@ -658,7 +801,7 @@ void CheckKeys (void)
     //
     // TRYING THE KEEN CHEAT CODE!
     //
-    if (Keyboard[sc_B] && Keyboard[sc_A] && Keyboard[sc_T] && !PROTO)
+    if (Keyboard[sc_B] && Keyboard[sc_A] && Keyboard[sc_T] && !PROTO && !BURGER)
     {
         ClearMemory ();
         CA_CacheGrChunk (STARTFONT + 1);
@@ -683,16 +826,32 @@ void CheckKeys (void)
     if(Paused)
     {
         IN_UpdateGrab();
-        int lastoffs = StopMusic();
-        LatchDrawPic (20 - 4, 80 - 2 * 8, PAUSEDPIC);
+        int lastoffs = 0;
+        // The Macintosh holds the sounds too, the others play them to the end
+        if (MACGAME)
+            SD_Hold (true, !port_pausemusic);
+        if (port_pausemusic)
+            SD_SetMusicFade (PAUSEMUSIC);
+        else if (!MACGAME)
+            lastoffs = StopMusic();
+        if (BURGER)
+            Burger_DrawPaused ();
+        else
+            LatchDrawPic (20 - 4, 80 - 2 * 8, PAUSEDPIC);
         VH_UpdateScreen();
-        IN_Ack ();
-        Paused = false;
-        ContinueMusic(lastoffs);
+        WaitForPause ();
+        Paused = PausedItself = false;
+        if (MACGAME)
+            SD_Hold (false, false);
+        if (port_pausemusic)
+            SD_SetMusicFade (100);
+        else if (!MACGAME)
+            ContinueMusic(lastoffs);
         lasttimecount = GetTimeCount();
         return;
     }
 
+    Map_CheckCode ();
     if (Pad_CheckKeys ())
         return;
     if (playstate == ex_warped)
@@ -805,17 +964,18 @@ int objcount;
 void InitActorList (void)
 {
     int i;
+    const int count = BURGER ? MAXACTORS : 150;     // like in the original
 
 //
 // init the actor lists
 //
-    for (i = 0; i < MAXACTORS; i++)
+    for (i = 0; i < count; i++)
     {
         objlist[i].prev = &objlist[i + 1];
         objlist[i].next = NULL;
     }
 
-    objlist[MAXACTORS - 1].prev = NULL;
+    objlist[count - 1].prev = NULL;
 
     objfreelist = &objlist[0];
     lastobj = NULL;
@@ -935,6 +1095,11 @@ int StopMusic (void)
 //==========================================================================
 
 
+static musicnames levelsong (void)
+{
+    return BURGER ? (musicnames) 0 : (musicnames) (PROTO ? Proto_Song () : songs[gamestate.mapon + gamestate.episode % 6 * 10]);
+}
+
 /*
 =================
 =
@@ -946,15 +1111,15 @@ int StopMusic (void)
 void StartMusic ()
 {
     SD_MusicOff ();
-    lastmusicchunk = (musicnames) (PROTO ? Proto_Song () : songs[gamestate.mapon + gamestate.episode % 6 * 10]);
-    SD_StartMusic(STARTMUSIC + lastmusicchunk);
+    lastmusicchunk = levelsong ();
+    SD_StartMusic(BURGER ? BURGERSONG + Burger_Song () : STARTMUSIC + lastmusicchunk);
 }
 
 void ContinueMusic (int offs)
 {
     SD_MusicOff ();
-    lastmusicchunk = (musicnames) (PROTO ? Proto_Song () : songs[gamestate.mapon + gamestate.episode % 6 * 10]);
-    SD_ContinueMusic(STARTMUSIC + lastmusicchunk, offs);
+    lastmusicchunk = levelsong ();
+    SD_ContinueMusic(BURGER ? BURGERSONG + Burger_Song () : STARTMUSIC + lastmusicchunk, offs);
 }
 
 /*
@@ -1059,7 +1224,9 @@ void ClearPaletteShifts (void)
 
 void StartBonusFlash (void)
 {
-    bonuscount = NUMWHITESHIFTS * WHITETICS;    // white shift palette
+    if (MACGAME && !port_macflashes)
+        return;                                 // the screen did not flash on the Macintosh
+    bonuscount = SNESGAME ? 16 : NUMWHITESHIFTS * WHITETICS;    // white shift palette
 }
 
 
@@ -1073,7 +1240,11 @@ void StartBonusFlash (void)
 
 void StartDamageFlash (int damage)
 {
+    if (MACGAME && !port_macflashes)
+        return;
     damagecount += damage;
+    if (SNESGAME)
+        damagecount = SDL_min (damagecount, 100);
 }
 
 
@@ -1085,9 +1256,69 @@ void StartDamageFlash (int damage)
 =====================
 */
 
+// The Super Nintendo adds red or gold to the colors, in 32 steps. The counts are in 1/15 of a second.
+static int snesred;
+
+int Snes_Red (void)
+{
+    return snesred;
+}
+
+void Snes_Tint (double gold, double red)
+{
+    SDL_Color colors[256];
+
+    snesred = (int) (red * 2);
+    if (gold > red)
+        red = gold;
+    else
+        gold = 0;
+    for (int i = 0; i < 256; i++)
+    {
+        colors[i] = gamepal[i];
+        colors[i].r = (Uint8) SDL_min (gamepal[i].r + (int) (red * 255 / 31), 255);
+        colors[i].g = (Uint8) SDL_min (gamepal[i].g + (int) (gold * 255 / 31), 255);
+    }
+    VL_SetPalette (colors, false);
+    palshifted = true;
+}
+
+static void updatesnestint (void)
+{
+    static double rest;
+
+    // Smooth motion: the color fades evenly instead of in steps, and one half faster
+    for (rest += port_smooth ? tics * 1.5 : tics; rest >= 4; rest -= 4)
+    {
+        bonuscount = SDL_max (bonuscount - 1, 0);
+        damagecount = SDL_max (damagecount - 1, 0);
+    }
+    double red = damagecount >> 1, gold = bonuscount >> 1;
+    if (port_smooth)
+    {
+        red = SDL_max ((damagecount - rest / 4) / 2, 0.0);
+        gold = SDL_max ((bonuscount - rest / 4) / 2, 0.0);
+    }
+    red = godmode ? 0 : SDL_min (red, 31.0);
+    if (red > 0 || gold > 0)
+        Snes_Tint (gold, red);
+    else if (palshifted)
+    {
+        VL_SetPalette (gamepal, false);
+        palshifted = false;
+        snesred = 0;
+    }
+}
+
 void UpdatePaletteShifts (void)
 {
     int red, white;
+
+    if (SNESGAME)
+    {
+        updatesnestint ();
+        return;
+    }
 
     if (bonuscount)
     {
@@ -1311,6 +1542,11 @@ void PlayLoop (void)
 
         for (obj = player; obj; obj = obj->next)
             DoActor (obj);
+        if (SNESGAME)
+        {
+            Burger_UpdateFace ();
+            Snes_FindTargets ();
+        }
 
         UpdatePaletteShifts ();
 
@@ -1320,7 +1556,7 @@ void PlayLoop (void)
         //
         // MAKE FUNNY FACE IF BJ DOESN'T MOVE FOR AWHILE
         //
-        if (gamelayout->spear)
+        if (HASPIC (BJWAITING1PIC))
         {
             funnyticount += tics;
             if (funnyticount > 30l * 70)

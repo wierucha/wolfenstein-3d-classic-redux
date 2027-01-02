@@ -2,13 +2,14 @@
 //
 // Smooth motion: draws the moment between two steps of the game.
 //
-// The game runs in steps of 1/70 second. The state before and after the last step is known, so
+// The game runs in steps of 1/70 second (1/60 for the consoles). The state before and after the last step is known, so
 // the picture is drawn for the time one tic ago, which always lies between the two. For the
 // drawing the positions are replaced and put back afterwards, the game never sees them.
 
 #include "wl_def.h"
 #include "port.h"
 #include "smooth.h"
+#include "burger.h"
 #include <math.h>
 
 #define ANGLESCALE 20           // as in wl_agent.cpp
@@ -26,12 +27,12 @@ static int32_t steptime;        // tic count at the end of the last step
 
 static bool enabled (void)
 {
-    return port_smooth && !demoplayback && !demorecord && !singlestep && !extravbls;
+    return port_smooth && (!demoplayback || SNESGAME) && !demorecord && !singlestep && !extravbls;
 }
 
 static double exacttime (void)
 {
-    return SDL_GetTicksNS() * 7e-8;
+    return SDL_GetTicksNS() * 1e-9 * TickBase;
 }
 
 // The turning that is too small for a whole degree is kept in anglefrac.
@@ -65,6 +66,8 @@ void Smooth_EndStep (void)
     // A pause, a menu or a slow frame: do not glide over the gap
     steptics = tics < MAXTICS ? (int) tics : 0;
     steptime = lasttimecount;
+    if (demoplayback && SNESGAME)
+        steptics = SNESDEMOTICS;                // starts to glide at this moment
 }
 
 static fixed between (fixed from, fixed to, float t)
@@ -86,7 +89,7 @@ void Smooth_Refresh (void)
         return;
     }
 
-    float t = 1.0f - (float) ((steptime - (exacttime() - 1.0)) / steptics);
+    float t = 1.0f - (float) ((steptime + (demoplayback ? SNESDEMOTICS - 1 : 0) - (exacttime() - 1.0)) / steptics);
     t = t < 0 ? 0 : t > 1 ? 1 : t;
 
     for (objtype *ob = player; ob; ob = ob->next)
@@ -124,6 +127,24 @@ void Smooth_Refresh (void)
         ob->x = realx[i];
         ob->y = realy[i];
     }
+}
+
+// The mouse moves until this moment, but the step ends at the last full tic. What came later belongs
+// to the next step. Without this the view jumped for a moment whenever the tics and the refreshes
+// of the screen met, on a 60 Hz screen mostly in the console versions with their 60 tics.
+int Smooth_Share (int moved, float *rest)
+{
+    if (!enabled())
+        return moved;
+    if (!steptics)
+        *rest = 0;                              // from before a pause or a menu
+
+    const double late = SDL_clamp(exacttime() - lasttimecount, 0.0, 1.0);
+    const float all = moved + *rest;
+    const int share = (int) (all * tics / (tics + late));
+
+    *rest = all - share;
+    return share;
 }
 
 void Smooth_WaitForTic (void)

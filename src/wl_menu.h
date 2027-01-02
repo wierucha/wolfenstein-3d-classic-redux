@@ -1,19 +1,33 @@
 //
 // WL_MENU.H
 //
-#define BORDCOLOR       (gamelayout->spear ? 0x99 : 0x29)
-#define BORD2COLOR      (gamelayout->spear ? 0x93 : 0x23)
-#define DEACTIVE        (gamelayout->spear ? 0x9b : 0x2b)
-#define BKGDCOLOR       (gamelayout->spear ? 0x9d : 0x2d)
-#define STRIPE          0x2c
+// The menus are red in Wolfenstein 3D, blue in Spear of Destiny and green in its first beta
+#define MENUHUE         (!gamelayout->spear ? 0x20 : gamelayout->sodbeta == 1 ? 0x60 : 0x90)
+typedef struct
+{
+    byte bord, bord2, deactive, bkgd, stripe, read, readh, view, text, highlight, box, headline, shade[3];
+} menucolors_t;
+extern menucolors_t menucolors;         // of the versions in burger.h
 
-#define MenuFadeOut()   (gamelayout->spear ? VL_FadeOut(0,255,0,0,51,10) : VL_FadeOut(0,255,43,0,0,10))
+#define MENUCOLOR(name, pc) (gamelayout->burger ? menucolors.name : (pc))
+#define BORDCOLOR       MENUCOLOR(bord, MENUHUE + 9)
+#define BORD2COLOR      MENUCOLOR(bord2, MENUHUE + 3)
+#define DEACTIVE        MENUCOLOR(deactive, MENUHUE + 11)
+#define BKGDCOLOR       MENUCOLOR(bkgd, MENUHUE + 13)
+#define STRIPE          MENUCOLOR(stripe, OLDMENUS && gamelayout->spear ? 0x6c : 0x2c)
 
-#define READCOLOR       0x4a
-#define READHCOLOR      0x47
-#define VIEWCOLOR       0x7f
-#define TEXTCOLOR       0x17
-#define HIGHLIGHT       0x13
+// The first beta of Spear of Destiny still has the menus of Wolfenstein 3D
+#define OLDMENUS        (!gamelayout->spear || gamelayout->sodbeta == 1)
+#define HASPIC(pic)     (gamelayout->gfxmap[pic] != -1)
+
+#define MenuFadeOut()   (gamelayout->burger ? VL_FadeOut(0,255,0,0,0,10) : !gamelayout->spear ? VL_FadeOut(0,255,43,0,0,10) : OLDMENUS ? VL_FadeOut(0,255,0,43,0,10) : VL_FadeOut(0,255,0,0,51,10))
+
+#define READCOLOR       MENUCOLOR(read, 0x4a)
+#define READHCOLOR      MENUCOLOR(readh, 0x47)
+#define VIEWCOLOR       MENUCOLOR(view, 0x7f)
+#define TEXTCOLOR       MENUCOLOR(text, 0x17)
+#define BOXCOLOR        MENUCOLOR(box, 0x17)          // of messages
+#define HIGHLIGHT       MENUCOLOR(highlight, 0x13)
 #define MenuFadeIn()    VL_FadeIn(0,255,gamepal,10)
 
 
@@ -44,6 +58,7 @@
 #define CTL_Y   75
 #define CTL_W   284
 #define CTL_H   (60+4*13) // [FG] toggle always run
+#define CTLM_Y  (CTL_Y - 13)            // the control menu has nine lines
 
 #define LSM_X   85
 #define LSM_Y   55

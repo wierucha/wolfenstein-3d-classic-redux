@@ -3,7 +3,9 @@
 // Steam drop-in additions: settings file and the choice of the game data.
 
 #include "wl_def.h"
+#include "burger.h"
 #include "port.h"
+#include "unpack.h"
 #include "triad.h"
 
 extern const char *param_game;
@@ -11,19 +13,27 @@ extern boolean param_nowait;
 
 int port_scale = 2;
 int port_turnspeed = 5;
+int port_touchpad = -1;             // on the Steam Deck only
 int port_deadzone = 24;
 int port_rumble = 100;
+int port_padbackground = 0;
+int port_screenx = 0, port_screeny = 0;
 int port_sticks = STICKS_MODERN;
 int port_padicons = PADICONS_AUTO;
 int port_smooth = 1;
 int port_widescreen = 0;
 int port_map = 0;
+int port_macflashes = 0;
 int port_counter = 0;
 int port_easypickups = 0;
 int port_onesound = 0;
 int port_bumpsound = 1;
 int port_soundvolume = 100;
 int port_musicvolume = 100;
+int port_pausemusic = 0;
+int port_cdmusic = 0;
+int port_autosave = 0;
+int port_moderncontrols = 0;
 
 #define SETTINGSFILE "wolf3d.ini"
 
@@ -37,7 +47,7 @@ static const char defaultsettings[] =
     "fullscreen=1\r\n"
     "\r\n"
     "; Detail of the picture, 1 = original, 2 = medium, 4 = high, 6 = maximum\r\n"
-    "; Everything from here on can be changed in the menus of the game too\r\n"
+    "; Everything from here on can also be changed in the game menus\r\n"
     "scale=2\r\n"
     "\r\n"
     "; 1 = fill a wide screen, 0 = original 4:3\r\n"
@@ -51,10 +61,16 @@ static const char defaultsettings[] =
     "deadzone=24\r\n"
     "rumble=100\r\n"
     "\r\n"
+    "; 1 = the controller works while another program is in front\r\n"
+    "backgroundpad=0\r\n"
+    "\r\n"
+    "; Touchpad turning speed 1-10, 0 = off, -1 = Steam Deck only\r\n"
+    "touchpad=-1\r\n"
+    "\r\n"
     "; 0 = move left, turn right, 1 = swapped, 2 = move and turn on the left stick\r\n"
     "sticks=0\r\n"
     "\r\n"
-    "; Buttons in the prompts, 0 = the ones of the controller, 1 = Xbox, 2 = PlayStation, 3 = Steam Deck\r\n"
+    "; Buttons in prompts, 0 = controller buttons, 1 = Xbox, 2 = PlayStation, 3 = Steam Deck\r\n"
     "buttons=0\r\n"
     "\r\n"
     "; Volume 0-100\r\n"
@@ -67,11 +83,26 @@ static const char defaultsettings[] =
     "; 1 = only one digitized sound at a time, like in 1992\r\n"
     "onesound=0\r\n"
     "\r\n"
-    "; Not in the original, 1 = on: map with Tab or up on the directional pad, counter of kills, secrets and treasure,\r\n"
+    "; 1 = the music plays quietly while the game is paused\r\n"
+    "pausemusic=0\r\n"
+    "\r\n"
+    "; 1 = 3DO music in the Macintosh version; requires the disc image\r\n"
+    "cdmusic=0\r\n"
+    "\r\n"
+    "; 1 = modern controls: WASD to move, mouse to turn, Shift to run\r\n"
+    "moderncontrols=0\r\n"
+    "\r\n"
+    "; 1 = save the game at the start of every floor\r\n"
+    "autosave=0\r\n"
+    "\r\n"
+    "; Not in the original, 1 = on: map with M or up on the directional pad, counter of kills, secrets and treasure,\r\n"
     "; easier pickups\r\n"
     "map=0\r\n"
     "counter=0\r\n"
-    "easypickups=0\r\n";
+    "easypickups=0\r\n"
+    "\r\n"
+    "; Macintosh version: 1 = screen flashes red for a hit and yellow for an item\r\n"
+    "macflashes=0\r\n";
 
 static int clampint (int value, int low, int high)
 {
@@ -88,10 +119,18 @@ static void applysetting (const char *key, const char *value)
         param_nowait = atoi(value) != 0;
     else if (!SDL_strcasecmp(key, "turnspeed"))
         port_turnspeed = clampint(atoi(value), 1, 10);
+    else if (!SDL_strcasecmp(key, "touchpad"))
+        port_touchpad = clampint(atoi(value), -1, 10);
     else if (!SDL_strcasecmp(key, "deadzone"))
         port_deadzone = clampint(atoi(value), 5, 80);
     else if (!SDL_strcasecmp(key, "rumble"))
         port_rumble = clampint(atoi(value), 0, 100);
+    else if (!SDL_strcasecmp(key, "backgroundpad"))
+        port_padbackground = atoi(value) != 0;
+    else if (!SDL_strcasecmp(key, "screenx"))
+        port_screenx = atoi(value);
+    else if (!SDL_strcasecmp(key, "screeny"))
+        port_screeny = atoi(value);
     else if (!SDL_strcasecmp(key, "sticks"))
         port_sticks = clampint(atoi(value), STICKS_MODERN, STICKS_CLASSIC);
     else if (!SDL_strcasecmp(key, "buttons"))
@@ -100,6 +139,8 @@ static void applysetting (const char *key, const char *value)
         port_smooth = atoi(value) != 0;
     else if (!SDL_strcasecmp(key, "widescreen"))
         port_widescreen = atoi(value) != 0;
+    else if (!SDL_strcasecmp(key, "macflashes"))
+        port_macflashes = atoi(value) != 0;
     else if (!SDL_strcasecmp(key, "map"))
         port_map = atoi(value) != 0;
     else if (!SDL_strcasecmp(key, "counter"))
@@ -108,6 +149,14 @@ static void applysetting (const char *key, const char *value)
         port_easypickups = atoi(value) != 0;
     else if (!SDL_strcasecmp(key, "onesound"))
         port_onesound = atoi(value) != 0;
+    else if (!SDL_strcasecmp(key, "pausemusic"))
+        port_pausemusic = atoi(value) != 0;
+    else if (!SDL_strcasecmp(key, "cdmusic"))
+        port_cdmusic = atoi(value) != 0;
+    else if (!SDL_strcasecmp(key, "autosave"))
+        port_autosave = atoi(value) != 0;
+    else if (!SDL_strcasecmp(key, "moderncontrols"))
+        port_moderncontrols = atoi(value) != 0;
     else if (!SDL_strcasecmp(key, "bumpsound"))
         port_bumpsound = atoi(value) != 0;
     else if (!SDL_strcasecmp(key, "soundvolume"))
@@ -209,6 +258,8 @@ void Port_ReadSettings (void)
     if (file != NULL)
         fclose(file);
 
+    if (port_touchpad < 0)
+        port_touchpad = IN_SteamDeck() ? 5 : 0;
     screenWidth = 320 * port_scale;
     screenHeight = 200 * port_scale;
 }
@@ -231,6 +282,8 @@ const char *Port_FindGame (void)
 
     if (Mission_Find(0) != NULL)
         return "sod";
+    if (const char *const game = Burger_Find(NULL))
+        return game;
 
     for (int i = 0; i < numdatadirs; i++)
         if (DataSetComplete(datadirs[i], "sdm", "sdm"))
@@ -247,15 +300,28 @@ void Port_SelectGame (void)
         return;
 
     param_game = Port_FindGame();
-    if (param_game == NULL && !Triad_Find())
-        Quit("Wolfenstein 3D or Spear of Destiny was not found.\n\nRun the setup again, or put wolf3dport.exe "
-             "into the folder of the game,\nwhere files like VSWAP.WL6 or VSWAP.SOD are.");
+    if (param_game != NULL || Triad_Find())
+        return;
+
+    // The disks of the versions for other computers are unpacked at the first start.
+    const char *const base = SDL_GetBasePath();
+    const std::string target = std::string(base ? base : "") + "game";
+    for (int i = 0; i < numdatadirs && param_game == NULL; i++)
+        if (Unpack_Folder(datadirs[i], target.c_str()) != NULL)
+        {
+            datadirs[numdatadirs - 1] = SDL_strdup(target.c_str());
+            param_game = Port_FindGame();
+        }
+    if (param_game == NULL)
+        Quit("Wolfenstein 3D was not found.\n\nRun setup again and choose the folder with your game,\n"
+             "or put this program in the game's folder.");
 }
 
 // Used by the installer. Returns 0 if the port can play the game data, 1 = not found, 2 = other version
 int Port_CheckData (void)
 {
     const char *const game = Port_FindGame();
+    gamelayout_t layout;
 
-    return game == NULL ? 1 : KnownDataVersion(game) ? 0 : 2;
+    return game == NULL ? 1 : !strcmp(game, "mac") || !strcmp(game, "snes") || KnownDataVersion(game, &layout) ? 0 : 2;
 }
