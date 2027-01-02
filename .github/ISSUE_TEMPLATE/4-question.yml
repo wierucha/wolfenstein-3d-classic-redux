@@ -1,0 +1,22 @@
+name: 💬 I have a question
+description: Need a hand, or just curious about something? Ask away.
+title: "[Question] "
+labels: ["question"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The [README](https://github.com/wierucha/wolfenstein-3d-classic-redux#readme) and the [Steam guide](https://steamcommunity.com/sharedfiles/filedetails/?id=3863597493) cover installation, controllers, and the Steam Deck. If the answer isn't there, go ahead and ask!
+
+  - type: textarea
+    id: question
+    attributes:
+      label: What would you like to know?
+    validations:
+      required: true
+
+  - type: textarea
+    id: details
+    attributes:
+      label: Anything that might help me answer?
+      description: For example, which game you're playing, whether you're on Windows or a Steam Deck, and what you've already tried.

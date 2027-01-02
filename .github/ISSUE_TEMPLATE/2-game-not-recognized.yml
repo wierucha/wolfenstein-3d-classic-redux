@@ -1,0 +1,70 @@
+name: 💾 My game isn't recognized
+description: The installer can't find your copy of the game, or doesn't know which version it is.
+title: "[Version] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Have a version of the game that the installer doesn't know? I'd love to hear about it!
+
+        First, make sure you chose the folder that contains the game files. The installer also looks in all the folders inside it, and it can open Macintosh and PC-98 disk images by itself.
+
+        **Please don't attach the game itself.** It's copyrighted and can't be shared here. A list of the files is all I need to get started.
+
+  - type: dropdown
+    id: game
+    attributes:
+      label: Which game is it?
+      options:
+        - Wolfenstein 3D (DOS)
+        - Spear of Destiny (DOS)
+        - Wolfenstein 3D for the Macintosh
+        - Wolfenstein 3D for the Super Nintendo
+        - Wolfenstein 3D for the PC-98 (Japanese)
+        - A prototype, beta, or demo
+        - Something else, or I'm not sure
+    validations:
+      required: true
+
+  - type: textarea
+    id: source
+    attributes:
+      label: Where does your copy come from?
+      description: For example, Steam, GOG, an old CD, or floppy disks. Mention the language and the year if you know them.
+      placeholder: "The original floppy disks from 1992, in English"
+    validations:
+      required: true
+
+  - type: textarea
+    id: files
+    attributes:
+      label: Which files are in the folder?
+      description: |
+        Names and sizes are enough. You can type them in or add a screenshot of the folder.
+
+        The quick way in Windows 11: right-click an empty spot in the folder, choose **Open in Terminal**, type `dir`, and press **Enter**. Then copy the list and paste it here.
+      placeholder: |
+        AUDIOHED.WL6     1,156
+        AUDIOT.WL6     320,209
+        GAMEMAPS.WL6   150,652
+        ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: message
+    attributes:
+      label: What does the installer say?
+      description: Type in the message or add a screenshot.
+
+  - type: dropdown
+    id: system
+    attributes:
+      label: Which installer did you use?
+      options:
+        - Windows installer
+        - Steam Deck installer
+        - I copied the files myself
+    validations:
+      required: true

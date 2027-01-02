@@ -1,1 +1,182 @@
+name: 🐛 Something isn't working
+description: Crashes, glitches, missing sound, controller trouble, or anything else that looks wrong.
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report this! You don't need to be a computer expert - just tell me what you saw, in your own words.
 
+        Only the fields marked with a red star are required. The more you can fill in, the faster I can track it down.
+
+  - type: checkboxes
+    id: before
+    attributes:
+      label: Before you start
+      options:
+        - label: I'm using the [latest version](https://github.com/wierucha/wolfenstein-3d-classic-redux/releases/latest), or I can't update to it.
+          required: true
+        - label: I had a quick look through the [existing issues](https://github.com/wierucha/wolfenstein-3d-classic-redux/issues?q=is%3Aissue) and didn't find this one.
+          required: true
+
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: Tell me what went wrong, and what you expected to happen instead.
+      placeholder: |
+        I opened a door on floor 3 and the game closed by itself.
+        I expected the door to just open.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can I make it happen?
+      description: List the steps, one per line. If it only happened once or seems random, just say so - that helps too.
+      placeholder: |
+        1. Start a new game, episode 1, "Bring 'em on!"
+        2. Go to floor 3
+        3. Open the second door on the left
+    validations:
+      required: true
+
+  - type: dropdown
+    id: often
+    attributes:
+      label: How often does it happen?
+      options:
+        - Every time
+        - Often, but not always
+        - Once in a while
+        - It only happened once
+
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where does it happen?
+      description: You can pick more than one.
+      multiple: true
+      options:
+        - While playing
+        - In the menus
+        - When the game starts
+        - Saving or loading
+        - Sound or music
+        - Graphics or performance
+        - Controller, keyboard, or mouse
+        - Steam (Play button, overlay, playtime)
+        - Installing, updating, or uninstalling
+    validations:
+      required: true
+
+  - type: dropdown
+    id: game
+    attributes:
+      label: Which game are you playing?
+      options:
+        - Wolfenstein 3D (DOS)
+        - Wolfenstein 3D shareware (DOS)
+        - Spear of Destiny, including the mission packs
+        - Spear of Destiny demo or beta
+        - Wolfenstein 3D for the Macintosh
+        - Wolfenstein 3D for the Super Nintendo
+        - Wolfenstein 3D for the PC-98 (Japanese)
+        - Wolfenstein 3D prototype from 1992
+        - Rise of the Triad prototype from 1993
+        - More than one, or I'm not sure
+    validations:
+      required: true
+
+  - type: input
+    id: gameversion
+    attributes:
+      label: Which edition is it?
+      description: Where your copy comes from, and its version, floor, or episode if you know it.
+      placeholder: "Steam, version 1.4, episode 1, floor 3"
+
+  - type: dropdown
+    id: port
+    attributes:
+      label: Which version of Classic Redux do you have?
+      description: "In Windows, it's listed next to the game under Settings > Apps > Installed apps."
+      options:
+        - 1.3.0
+        - 1.2.6
+        - Older than 1.2.6
+        - Newer than 1.3.0
+        - I'm not sure
+      default: 0
+    validations:
+      required: true
+
+  - type: dropdown
+    id: system
+    attributes:
+      label: What are you playing on?
+      options:
+        - Windows 11
+        - Windows 10
+        - An older version of Windows
+        - Steam Deck
+        - Something else
+    validations:
+      required: true
+
+  - type: dropdown
+    id: input
+    attributes:
+      label: How do you control the game?
+      description: You can pick more than one.
+      multiple: true
+      options:
+        - Keyboard and mouse
+        - Xbox controller
+        - PlayStation 4 or 5 controller
+        - PlayStation 3 controller
+        - Steam Deck controls
+        - Another controller
+
+  - type: textarea
+    id: pc
+    attributes:
+      label: Your computer
+      description: Mostly useful for slowdowns, graphics glitches, and games that won't start. Skip what you don't know.
+      value: |
+        - Processor:
+        - Graphics card:
+        - Screen resolution:
+        - Number of screens:
+
+  - type: textarea
+    id: media
+    attributes:
+      label: Screenshots or a short video
+      description: |
+        A picture often says it all! Drag your files into this box.
+        On Windows, **Win + Alt + Print Screen** takes a screenshot of the game and **Win + Alt + R** records a video. In Steam, press **F12**.
+        To attach a saved game, put it into a ZIP file first. GitHub doesn't accept it otherwise.
+
+  - type: textarea
+    id: settings
+    attributes:
+      label: Your settings
+      description: |
+        Optional. Open `wolf3d.ini` from the folder where the game is installed, copy everything in it, and paste it here.
+      render: ini
+
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else?
+      description: Did it work in an earlier version? Does it also happen in the original game? Have you found a way around it?
+
+  - type: checkboxes
+    id: files
+    attributes:
+      label: One last thing
+      options:
+        - label: I haven't attached any original game files. They're copyrighted and can't be shared here. Screenshots, videos, and saved games are fine.
+          required: true

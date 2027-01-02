@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 📖 Steam guide
+    url: https://steamcommunity.com/sharedfiles/filedetails/?id=3863597493
+    about: Installation, controls, settings, and the Steam Deck, explained step by step with pictures.
+  - name: ⬇️ Get the latest version
+    url: https://github.com/wierucha/wolfenstein-3d-classic-redux/releases/latest
+    about: Your problem may already be fixed. Updating keeps your saved games and settings.

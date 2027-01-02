@@ -1,0 +1,57 @@
+name: 💡 I have an idea
+description: Suggest a new feature or an improvement.
+title: "[Idea] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Ideas are always welcome! Just keep in mind what this port is about: the games should look, sound, and play the way they did back then. New features are fine as long as they're optional and can be turned off.
+
+        A few things aren't planned: mod support, CRT filters, and showing secrets on the map. Secrets are meant to stay secret. 🙂
+
+  - type: textarea
+    id: idea
+    attributes:
+      label: What's your idea?
+      placeholder: "It would be great if..."
+    validations:
+      required: true
+
+  - type: textarea
+    id: why
+    attributes:
+      label: How would it make the game better?
+      description: What bothers you now, or what would you be able to do that you can't do today?
+    validations:
+      required: true
+
+  - type: dropdown
+    id: games
+    attributes:
+      label: Which games is it for?
+      description: You can pick more than one.
+      multiple: true
+      options:
+        - All of them
+        - Wolfenstein 3D (DOS)
+        - Spear of Destiny
+        - Macintosh version
+        - Super Nintendo version
+        - PC-98 version
+        - Prototypes
+        - The installer
+
+  - type: textarea
+    id: examples
+    attributes:
+      label: Have you seen it somewhere else?
+      description: Links, screenshots, or the names of other games that do it well.
+
+  - type: checkboxes
+    id: check
+    attributes:
+      label: Before you send it
+      options:
+        - label: I checked the [existing issues](https://github.com/wierucha/wolfenstein-3d-classic-redux/issues?q=is%3Aissue), and nobody has suggested this yet.
+          required: true
