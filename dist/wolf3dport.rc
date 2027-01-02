@@ -1,10 +1,15 @@
 IDI_ICON1 ICON "wolf3dport.ico"
 2 ICON "spear.ico"
+3 ICON "mac.ico"
+4 ICON "snes.ico"
+5 ICON "pc98.ico"
+6 ICON "proto.ico"
+7 ICON "triad.ico"
 1 24 "app.manifest"
 
 1 VERSIONINFO
-FILEVERSION 1,2,6,0
-PRODUCTVERSION 1,2,6,0
+FILEVERSION 1,3,0,0
+PRODUCTVERSION 1,3,0,0
 BEGIN
     BLOCK "StringFileInfo"
     BEGIN
@@ -13,8 +18,8 @@ BEGIN
             VALUE "CompanyName", "wierucha"
             VALUE "FileDescription", "Wolfenstein 3D Classic Redux"
             VALUE "ProductName", "Wolfenstein 3D Classic Redux"
-            VALUE "FileVersion", "1.2.6"
-            VALUE "ProductVersion", "1.2.6"
+            VALUE "FileVersion", "1.3.0"
+            VALUE "ProductVersion", "1.3.0"
             VALUE "OriginalFilename", "wolf3dport.exe"
             VALUE "LegalCopyright", "Copyright (C) 2026 wierucha. Based on Intenseflow, Wolf4SDL and the source by id Software. GPL-2.0"
         END
