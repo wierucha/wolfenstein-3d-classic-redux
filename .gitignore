@@ -26,6 +26,10 @@ compile_commands.json
 *.sod
 *.sd[123]
 *.sdm
+*.rot
+*.rsrc
+*.smc
+*.sfc
 
 # Leftovers of patching and of the table generator
 *.orig
