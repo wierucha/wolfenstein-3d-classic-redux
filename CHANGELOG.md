@@ -1,3 +1,53 @@
+# Wolfenstein 3D Classic Redux 1.3.0 (2027-01-02)
+
+## New game versions
+
+- **Macintosh:** First Encounter and the full version with all 90 levels. You can also use the 3DO soundtrack if you have the 3DO disc.
+- **Super Nintendo:** The finished game (USA, Europe, and Japan) and the uncensored 1993 beta.
+- **PC-98:** The Japanese version, with all its original Japanese text.
+- **Spear of Destiny:** The demo and both 1992 betas.
+
+The Macintosh and Super Nintendo versions retain their original levels, graphics, weapons, sounds, music, and gameplay rules. The PC-98 version retains its original Japanese text and menus.
+
+## New features
+
+- **Modern Controls:** Enable WASD movement, mouse turning, and Shift to run with a single setting. The original 1992 controls remain the default.
+- **Autosave** at the start of each floor.
+- **Quiet music while paused.**
+- **Steam Deck support:** Tap menu items to select them and use the right touchpad to turn. PlayStation touchpads are supported too.
+- **Controller Always On:** Keep playing with your controller while another window is active, for example when you stream with two screens.
+
+All these features are optional.
+
+## Installer
+
+- Automatically detects all supported game versions. Just select a folder.
+- Extracts disk images and archives of the Macintosh and PC-98 versions.
+- Lets you use the Steam Play button to launch a different version of Wolfenstein 3D. The original game files are backed up and restored when you uninstall the port.
+- Lets you choose where to install the games and which shortcuts to create.
+- Can uninstall multiple game versions at once.
+- Updates previous installations without deleting saved games or settings.
+- **Steam Deck:** The installer now works like the Windows one, supports every version of the game, and can add them to your Steam library.
+
+## Closer to the originals
+
+- Early DOS versions now follow their own original rules instead of using the rules from version 1.4. Their demos work again too.
+- The secret floor is accessible in versions 1.0 and 1.1, as well as in the May 1992 prototypes.
+- Robert's Jukebox and the secret picture in Spear of Destiny now open reliably.
+
+## Fixes and performance
+
+- Wall rendering is up to three times faster at High and Maximum detail. The port now uses two processor cores, and the faster graphics chip on laptops that have two.
+- Mouse turning is smooth on 60 Hz displays.
+- Fixed a crash in Spear of Destiny when you opened the Sound or Control menu after Settings.
+- Fixed settings in the Control menu flipping on and off while you held the A button.
+- Fixed broken lines on the controller configuration screen.
+- The light under a ceiling lamp no longer covers enemies.
+- The map now opens and closes with **M** instead of Tab, and silver key doors are easier to spot.
+- Only the pause button ends a pause.
+- The game opens on the screen you last played on.
+- If a game file is damaged, the game tells you which one.
+
 # Wolfenstein 3D Classic Redux 1.2.6 (2026-12-27)
 
 ## Steam Deck (experimental)

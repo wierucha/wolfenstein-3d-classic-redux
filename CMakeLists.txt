@@ -2,11 +2,14 @@ cmake_minimum_required(VERSION 3.13)
 
 project(
     "Wolfenstein 3D Classic Redux"
-    VERSION 1.2.6
+    VERSION 1.3.0
     LANGUAGES C CXX
 )
 
-if(NOT WIN32)
+# The part of the Steam Deck installer that finds, copies and backs up the games, see installer/build-helper.sh
+option(DECK_HELPER "Build the helper of the Steam Deck installer instead of the game" OFF)
+
+if(NOT WIN32 AND NOT DECK_HELPER)
     message(WARNING "This port is made for Windows, use Intenseflow on other systems.")
 endif()
 
@@ -40,9 +43,21 @@ set(SRCS
     opl3/opl3.c
     padglyph.cpp
     automap.cpp
+    burger.cpp
+    burgerhud.cpp
+    macfile.cpp
+    macmusic.cpp
+    snesfile.cpp
+    touch.cpp
+    unpack.cpp
+    pc98.cpp
     proto92.cpp
+    sodbeta.cpp
     rott0993.cpp
+    datacheck.cpp
     exesignon.cpp
+    finder.cpp
+    backup.cpp
     mission.cpp
     padkeys.cpp
     port.cpp
@@ -87,6 +102,12 @@ target_compile_definitions(intenseflow PRIVATE
     PROJECT_STRING="${PROJECT_NAME} ${PROJECT_VERSION}"
     PROJECT_LOWERNAME="${PROJECT_LOWERNAME}"
 )
+
+if(DECK_HELPER)
+    target_sources(intenseflow PRIVATE src/steamlib.cpp)
+    target_compile_definitions(intenseflow PRIVATE DECKHELPER)
+    target_link_options(intenseflow PRIVATE -static -s)
+endif()
 
 # --- Compiler and linker settings ------------------------------------------
 
