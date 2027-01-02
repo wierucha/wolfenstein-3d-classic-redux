@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=Install Wolfenstein 3D Classic Redux
-Comment=Downloads the latest version and puts it into the Steam versions of the games
+Comment=Downloads and opens the latest installer
 Icon=steam
 Terminal=false
-Exec=bash -c "if curl -fsSL --connect-timeout 30 -o /tmp/classic-redux-steam-deck.sh https://github.com/wierucha/wolfenstein-3d-classic-redux/releases/latest/download/classic-redux-steam-deck.sh; then bash /tmp/classic-redux-steam-deck.sh; else kdialog --title 'Wolfenstein 3D Classic Redux' --error 'The download did not work. Check the internet connection and try again.'; fi"
+Exec=bash -c "if curl -fsSL --connect-timeout 30 -o /tmp/classic-redux-steam-deck.sh https://github.com/wierucha/wolfenstein-3d-classic-redux/releases/latest/download/classic-redux-steam-deck.sh; then bash /tmp/classic-redux-steam-deck.sh; else kdialog --title 'Wolfenstein 3D Classic Redux' --error 'The download failed. Check your internet connection and try again.'; fi"
